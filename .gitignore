@@ -1,0 +1,8 @@
+/target/
+**/node_modules/
+/frontend/dist/
+.env
+.env.*
+*.log
+.devdeck-data/
+projects/
