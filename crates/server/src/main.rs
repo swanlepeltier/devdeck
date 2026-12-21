@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+mod forge;
 #[cfg(test)]
 mod tests;
 mod workspace;
@@ -74,6 +75,12 @@ impl StateData {
         }))
     }
     fn action(&self, op: &str, v: Value) -> Result<Value> {
+        if matches!(
+            op,
+            "github" | "repos" | "clone" | "prs" | "branches" | "diff" | "merge" | "close"
+        ) {
+            return forge::dispatch(self, op, &v);
+        }
         let mut w = self
             .ws
             .lock()

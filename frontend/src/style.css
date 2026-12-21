@@ -477,3 +477,36 @@ dialog > button {
     transition: none !important;
   }
 }
+summary {
+  cursor: pointer;
+  font-weight: 600;
+  margin: 15px 0;
+  padding: 10px 0;
+  border-block: 1px solid var(--border);
+}
+.inspector .list {
+  padding: 10px 0;
+}
+.inspector .list h2 {
+  font-size: 14px;
+}
+.review pre {
+  background: #141820;
+  overflow: auto;
+  padding: 10px 0;
+}
+.review pre div {
+  padding: 0 10px;
+}
+.added {
+  background: #19352d;
+  color: #abf1cf;
+}
+.removed {
+  background: #411f29;
+  color: #ffc7ce;
+}
+.hunk {
+  background: #1c2d49;
+  color: #b5d0ff;
+}

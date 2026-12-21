@@ -35,6 +35,8 @@ import {
 } from "./api";
 import { MapView } from "./Map";
 import "./style.css";
+import { useForge, Inbox, Branches, Clone, Review, type Target } from "./Forge";
+import { GitPullRequest, CloudDownload } from "lucide-react";
 const cache = new QueryClient({
   defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
 });
@@ -93,13 +95,20 @@ function App() {
     throwOnError: false,
   });
   const refresh = () => {
+    void forge.refresh();
     void refetch().then((r) => {
       if (r.error) report(r.error);
     });
   };
   const projects = data?.projects || [];
   const project = projects.find((p) => p.key === id);
-  const counts: Record<string, number> = {};
+  const forge = useForge(projects, ready),
+    counts = forge.counts;
+  const [target, setTarget] = useState<Target>();
+  function review(t: Target) {
+    setTarget(t);
+    navigate("Review");
+  }
   const visible = useMemo(
     () =>
       projects.filter(
@@ -142,6 +151,7 @@ function App() {
   const views = [
     ["Project map", Network],
     ["Overview", PanelsTopLeft],
+    ["Pull requests", GitPullRequest],
   ] as const;
   function navigate(name: string) {
     setId("");
@@ -178,6 +188,7 @@ function App() {
         show("");
       },
     ],
+    ["Clone repository", () => show("Clone repository")],
     ["Configure roots", () => show("Workspace folders")],
     ...projects.map((p): [string, () => void] => [
       "Open " + p.name,
@@ -262,6 +273,10 @@ function App() {
             {name}
           </button>
         ))}
+        <button onClick={() => show("Clone repository")}>
+          <CloudDownload />
+          Clone repository
+        </button>
         <div className="line railTitle">
           Projects <span>{projects.length}</span>
           <button
@@ -320,6 +335,18 @@ function App() {
         {notice}
         <div className="tray">
           <div className="surface">
+            {view === "Pull requests" && (
+              <Inbox items={projects} f={forge} open={review} />
+            )}
+            {view === "Review" && target && (
+              <Review
+                target={target}
+                close={() => {
+                  navigate("Pull requests");
+                  refresh();
+                }}
+              />
+            )}
             {["Project map", "Overview"].includes(view) && (
               <>
                 <div className="tools line">
@@ -478,6 +505,8 @@ function App() {
                   ))}
                 </select>
               )}
+              <Branches p={project} open={review} />
+              <Inbox items={[project]} f={forge} open={review} />
             </aside>
           )}
         </div>
@@ -519,6 +548,15 @@ function App() {
               />
               <button className="primary">Save and scan</button>
             </form>
+          )}
+          {modal === "Clone repository" && (
+            <Clone
+              roots={data?.roots || []}
+              done={() => {
+                show("");
+                refresh();
+              }}
+            />
           )}
           {modal === "Commands" && (
             <>
