@@ -510,3 +510,29 @@ summary {
   background: #1c2d49;
   color: #b5d0ff;
 }
+.dock {
+  height: clamp(150px, 30vh, 400px);
+  padding: 0 14px 12px;
+  border-top: 1px solid #394152;
+}
+.dock header {
+  height: 43px;
+  overflow: auto;
+}
+.terminal {
+  height: calc(100% - 43px);
+}
+.command {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 12px;
+  margin: 10px 0;
+  background: #101216;
+}
+.tree {
+  padding: 15px 0;
+  border-bottom: 1px solid var(--border);
+}
+.tree p {
+  font: 13px monospace;
+}

@@ -35,6 +35,8 @@ import {
 } from "./api";
 import { MapView } from "./Map";
 import "./style.css";
+import { Approval, Commands, Processes, Trees, Dock, useRunner } from "./Run";
+import { TerminalSquare, GitFork, Play } from "lucide-react";
 import { useForge, Inbox, Branches, Clone, Review, type Target } from "./Forge";
 import { GitPullRequest, CloudDownload } from "lucide-react";
 const cache = new QueryClient({
@@ -102,6 +104,7 @@ function App() {
   };
   const projects = data?.projects || [];
   const project = projects.find((p) => p.key === id);
+  const r = useRunner(ready);
   const forge = useForge(projects, ready),
     counts = forge.counts;
   const [target, setTarget] = useState<Target>();
@@ -152,6 +155,8 @@ function App() {
     ["Project map", Network],
     ["Overview", PanelsTopLeft],
     ["Pull requests", GitPullRequest],
+    ["Processes", TerminalSquare],
+    ["Worktrees", GitFork],
   ] as const;
   function navigate(name: string) {
     setId("");
@@ -188,6 +193,22 @@ function App() {
         show("");
       },
     ],
+    [
+      "Stop all processes",
+      () => {
+        show("");
+        if (confirm("Stop all processes?")) api("stopAll").catch(report);
+      },
+    ],
+    ...projects
+      .filter((p) => p.manifest && p.commands.run)
+      .map((p): [string, () => void] => [
+        "Run " + p.name,
+        () => {
+          show("");
+          r.launch({ key: p.key, name: "run" });
+        },
+      ]),
     ["Clone repository", () => show("Clone repository")],
     ["Configure roots", () => show("Workspace folders")],
     ...projects.map((p): [string, () => void] => [
@@ -335,6 +356,8 @@ function App() {
         {notice}
         <div className="tray">
           <div className="surface">
+            {view === "Processes" && <Processes r={r} />}
+            {view === "Worktrees" && <Trees r={r} />}
             {view === "Pull requests" && (
               <Inbox items={projects} f={forge} open={review} />
             )}
@@ -345,7 +368,21 @@ function App() {
                   navigate("Pull requests");
                   refresh();
                 }}
-              />
+              >
+                <button disabled={r.busy} onClick={() => r.prepare(target)}>
+                  <Play />
+                  Test locally
+                </button>
+                {target.pr &&
+                  r.tested[target.p.key + ":" + target.pr.number] && (
+                    <span className="amber">
+                      {r.tested[target.p.key + ":" + target.pr.number] ===
+                      target.pr.sha
+                        ? "Launched this revision"
+                        : "Changed since last launch"}
+                    </span>
+                  )}
+              </Review>
             )}
             {["Project map", "Overview"].includes(view) && (
               <>
@@ -505,11 +542,14 @@ function App() {
                   ))}
                 </select>
               )}
+              <Commands p={project} sub={sub} r={r} />
               <Branches p={project} open={review} />
               <Inbox items={[project]} f={forge} open={review} />
             </aside>
           )}
         </div>
+        {r.focus > 0 && <Dock r={r} key={r.focus} />}
+        {r.pending && <Approval r={r} />}
         <footer className="status line">
           <span className="mint">Local workspace</span>
           {visible.length} projects

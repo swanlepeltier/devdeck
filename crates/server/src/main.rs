@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 mod forge;
+mod runtime;
 #[cfg(test)]
 mod tests;
 mod workspace;
@@ -34,6 +35,7 @@ struct StateData {
     host: String,
     token: String,
     ws: Mutex<Workspace>,
+    runtime: runtime::Runtime,
 }
 type Shared = Arc<StateData>;
 fn atomic(file: &Path, bytes: &[u8]) -> Result<()> {
@@ -68,6 +70,7 @@ impl StateData {
             w.roots.push(fs::canonicalize(r)?)
         }
         Ok(Arc::new(Self {
+            runtime: runtime::Runtime::load(&home)?,
             home,
             host: format!("127.0.0.1:{port}"),
             token,
@@ -75,6 +78,12 @@ impl StateData {
         }))
     }
     fn action(&self, op: &str, v: Value) -> Result<Value> {
+        if matches!(
+            op,
+            "prepare" | "plan" | "start" | "stop" | "stopAll" | "runtime" | "cleanup"
+        ) {
+            return runtime::dispatch(self, op, &v);
+        }
         if matches!(
             op,
             "github" | "repos" | "clone" | "prs" | "branches" | "diff" | "merge" | "close"
@@ -150,9 +159,9 @@ async fn api(
 }
 async fn events(State(s): State<Shared>, upgrade: WebSocketUpgrade) -> Response {
     upgrade.protocols(["devdeck"]).on_upgrade(move|mut socket|async move{
- let mut tick=tokio::time::interval(Duration::from_secs(15));loop{tokio::select!{
- _=tick.tick()=>{let state=json!({"online":true,"host":s.host});if socket.send(Message::Text(state.to_string().into())).await.is_err(){break}},
- m=socket.recv()=>{if !matches!(m,Some(Ok(Message::Pong(_)))){break}}
+ let mut tick=tokio::time::interval(Duration::from_millis(350));let mut prev=String::new();let mut id=None;loop{tokio::select!{
+ _=tick.tick()=>{let manager=&s.runtime.manager;let logs=id.and_then(|i|manager.logs(i).ok());let msg=json!({"jobs":manager.list(),"id":id,"logs":logs}).to_string();if msg!=prev{prev=msg.clone();if socket.send(Message::Text(msg.into())).await.is_err(){break}}},
+ m=socket.recv()=>match m{Some(Ok(Message::Text(t))) if t.len()<24=>{id=t.parse::<u64>().ok();prev.clear()},Some(Ok(Message::Pong(_)))=>{},_=>break}
  }} })
 }
 async fn assets(req: Request) -> Response {
@@ -255,6 +264,7 @@ async fn main() -> Result<()> {
             tokio::select! {_=term.recv()=>{},_=tokio::signal::ctrl_c()=>{}}
         })
         .await?;
+    state.runtime.manager.shutdown();
     fs::remove_file(home.join("session"))?;
     Ok(())
 }

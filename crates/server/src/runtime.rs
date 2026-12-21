@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+use super::*;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+use workspace::digest;
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Registry {
+    trees: BTreeMap<String, Value>,
+    trusted: BTreeMap<String, String>,
+    tested: BTreeMap<String, String>,
+    #[serde(skip)]
+    jobs: BTreeMap<u64, String>,
+}
+#[derive(Default)]
+pub struct Runtime {
+    pub manager: devdeck_runner::Manager,
+    registry: Mutex<Registry>,
+}
+impl Runtime {
+    pub fn load(home: &Path) -> Result<Self> {
+        let mut result = Self::default();
+        let file = home.join("runtime.json");
+        if file.try_exists()? {
+            result.registry = Mutex::new(serde_json::from_slice(&fs::read(file)?)?)
+        }
+        Ok(result)
+    }
+}
+fn save(s: &StateData, registry: &Registry) -> Result<()> {
+    atomic(
+        &s.home.join("runtime.json"),
+        &serde_json::to_vec_pretty(registry)?,
+    )
+}
+fn folder(root: &Path, sub: &str) -> Result<PathBuf> {
+    let p = root.join(sub);
+    let canonical = p.canonicalize().context("Working directory not found")?;
+    ensure!(
+        canonical.starts_with(root) && canonical == p && canonical.is_dir(),
+        "Directory escapes project or includes a symlink"
+    );
+    Ok(canonical)
+}
+fn oid(path: &Path) -> Result<String> {
+    let out = std::process::Command::new("git")
+        .args(["rev-parse", "--verify", "HEAD"])
+        .current_dir(path)
+        .output()?;
+    ensure!(out.status.success(), "Commit required to run commands");
+    Ok(String::from_utf8(out.stdout)?.trim().to_owned())
+}
+fn manifest(root: &Path) -> Result<(Value, String)> {
+    let file = root.join(".devdeck.yml");
+    let meta = file
+        .symlink_metadata()
+        .context("Generate a manifest before running commands")?;
+    ensure!(
+        meta.is_file() && meta.len() < 1024 * 1024,
+        "Invalid manifest"
+    );
+    let bytes = fs::read(&file)?;
+    let data = devdeck_core::inspect(root)?;
+    ensure!(bytes == fs::read(file)?, "Manifest changed during review");
+    let revision = oid(root)?;
+    Ok((data, digest([bytes, revision.into_bytes()].concat())))
+}
+fn running(manager: &devdeck_runner::Manager) -> BTreeSet<u64> {
+    manager
+        .list()
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|j| j["running"] == true)
+        .filter_map(|j| j["id"].as_u64())
+        .collect()
+}
+pub fn dispatch(s: &StateData, op: &str, v: &Value) -> Result<Value> {
+    let rt = &s.runtime;
+    if op == "stop" {
+        rt.manager
+            .stop(v["id"].as_u64().context("Missing process")?)?;
+        return Ok(json!({}));
+    }
+    if op == "stopAll" {
+        for id in running(&rt.manager) {
+            rt.manager.stop(id)?
+        }
+        return Ok(json!({}));
+    }
+    let mut reg = rt
+        .registry
+        .lock()
+        .map_err(|_| anyhow::anyhow!("Registry unavailable"))?;
+    if op == "runtime" {
+        return Ok(json!({"trees":reg.trees,"tested":reg.tested,"jobs":rt.manager.list()}));
+    }
+    let key = field(v, "key")?;
+    let root =
+        s.ws.lock()
+            .map_err(|_| anyhow::anyhow!("Workspace unavailable"))?
+            .resolve(key)?;
+    let base = s.home.join("worktrees");
+    fs::create_dir_all(&base)?;
+    ensure!(base.canonicalize()? == base, "Invalid worktree directory");
+    if op == "prepare" {
+        let id = random()?;
+        let dest = base.join(&id);
+        let pr = v["number"].as_u64();
+        let branch = v["branch"].as_str();
+        ensure!(pr.is_some() != branch.is_some(), "Select a PR or branch");
+        let sha = devdeck_git::prepare(&root, &dest, branch, pr, v["sha"].as_str())?;
+        let tree = json!({"id":id,"key":key,"path":dest,"branch":branch,"number":pr,"sha":sha});
+        reg.trees.insert(id, tree.clone());
+        save(s, &reg)?;
+        return Ok(tree);
+    }
+    let tree = v["tree"].as_str().unwrap_or("");
+    let mut path = root.clone();
+    if !tree.is_empty() {
+        let meta = reg.trees.get(tree).context("Unknown worktree")?;
+        ensure!(meta["key"] == key, "Wrong project");
+        path = folder(&base, tree)?;
+        if op == "cleanup" {
+            let active = running(&rt.manager);
+            ensure!(
+                !reg.jobs
+                    .iter()
+                    .any(|(id, t)| t == tree && active.contains(id)),
+                "Stop this worktree's processes first"
+            );
+            devdeck_git::cleanup(&root, &path)?;
+            reg.trees.remove(tree);
+            save(s, &reg)?;
+            return Ok(json!({}));
+        }
+        ensure!(
+            oid(&path)? == meta["sha"],
+            "Worktree changed. Prepare it again."
+        );
+    }
+    ensure!(matches!(op, "plan" | "start"), "Invalid process action");
+    let (data, hash) = manifest(&path)?;
+    let sub = v["sub"].as_str().unwrap_or("");
+    let target = if sub.is_empty() {
+        &data
+    } else {
+        data["subprojects"]
+            .as_array()
+            .and_then(|a| a.iter().find(|x| x["id"] == sub))
+            .context("Unknown subproject")?
+    };
+    let cwd = if sub.is_empty() {
+        path.clone()
+    } else {
+        folder(&path, field(target, "path")?)?
+    };
+    let name = field(v, "name")?;
+    let cmd = &target["commands"][name];
+    let exec = cmd["exec"]
+        .as_str()
+        .context("No such command in this revision's manifest")?;
+    let dir = folder(&cwd, cmd["cwd"].as_str().unwrap_or("."))?;
+    let env_id = v["env"].as_str().unwrap_or("");
+    ensure!(env_id.is_empty(), "Environment injection not enabled");
+    let fingerprint = digest(serde_json::to_vec(&json!([
+        key, tree, hash, sub, cmd, dir, env_id
+    ]))?);
+    let trusted = tree.is_empty() && reg.trusted.get(key) == Some(&hash);
+    if op == "plan" {
+        return Ok(
+            json!({"exec":exec,"cwd":dir,"fingerprint":fingerprint,"trusted":trusted,"commands":target["commands"],"env":env_id}),
+        );
+    }
+    ensure!(
+        v["fingerprint"] == fingerprint && (trusted || v["approved"] == true),
+        "Approval required. Review the current revision again."
+    );
+    let vars = BTreeMap::new();
+    let label = format!("{} / {name}", field(target, "name")?);
+    let id = rt.manager.start(&label, &dir, exec, vars)?;
+    if tree.is_empty() && v["remember"] == true {
+        reg.trusted.insert(key.into(), hash);
+    }
+    if let Some(meta) = reg.trees.get(tree).cloned()
+        && let Some(n) = meta["number"].as_u64()
+    {
+        reg.tested
+            .insert(format!("{key}:{n}"), field(&meta, "sha")?.to_string());
+    }
+    reg.jobs.insert(id, tree.into());
+    save(s, &reg)?;
+    Ok(json!({"id":id}))
+}
