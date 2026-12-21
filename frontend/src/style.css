@@ -536,3 +536,10 @@ summary {
 .tree p {
   font: 13px monospace;
 }
+.secret {
+  font:
+    12px ui-monospace,
+    monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

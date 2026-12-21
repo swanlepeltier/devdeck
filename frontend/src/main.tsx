@@ -35,6 +35,7 @@ import {
 } from "./api";
 import { MapView } from "./Map";
 import "./style.css";
+import { Environment } from "./Environment";
 import { Approval, Commands, Processes, Trees, Dock, useRunner } from "./Run";
 import { TerminalSquare, GitFork, Play } from "lucide-react";
 import { useForge, Inbox, Branches, Clone, Review, type Target } from "./Forge";
@@ -206,7 +207,7 @@ function App() {
         "Run " + p.name,
         () => {
           show("");
-          r.launch({ key: p.key, name: "run" });
+          r.launch({ key: p.key, name: "run", env: p.commands.run.env_file });
         },
       ]),
     ["Clone repository", () => show("Clone repository")],
@@ -543,6 +544,7 @@ function App() {
                 </select>
               )}
               <Commands p={project} sub={sub} r={r} />
+              <Environment p={project} />
               <Branches p={project} open={review} />
               <Inbox items={[project]} f={forge} open={review} />
             </aside>

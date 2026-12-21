@@ -226,10 +226,27 @@ export function Commands({
   sub: string;
   r: Controller;
 }) {
+  const [file, setFile] = useState("default");
   const part = p.subprojects.find((s) => s.id === sub) || p;
   return (
     <>
       <h3>Commands</h3>
+      {p.env_files.length > 0 && (
+        <select
+          className="w-full"
+          aria-label="Launch environment"
+          value={file}
+          onChange={(e) => setFile(e.target.value)}
+        >
+          <option value="default">Manifest environment</option>
+          <option value="">No injected file</option>
+          {p.env_files.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.label} · {f.path}
+            </option>
+          ))}
+        </select>
+      )}
       {!p.manifest ? (
         <p>Generate a manifest to enable commands.</p>
       ) : (
@@ -238,7 +255,14 @@ export function Commands({
             <button
               className="row"
               key={name}
-              onClick={() => r.launch({ key: p.key, sub, name })}
+              onClick={() =>
+                r.launch({
+                  key: p.key,
+                  sub,
+                  name,
+                  env: file === "default" ? c.env_file : file,
+                })
+              }
             >
               <Play />
               {name}

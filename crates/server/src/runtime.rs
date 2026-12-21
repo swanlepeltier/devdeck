@@ -162,21 +162,31 @@ pub fn dispatch(s: &StateData, op: &str, v: &Value) -> Result<Value> {
         .context("No such command in this revision's manifest")?;
     let dir = folder(&cwd, cmd["cwd"].as_str().unwrap_or("."))?;
     let env_id = v["env"].as_str().unwrap_or("");
-    ensure!(env_id.is_empty(), "Environment injection not enabled");
+    let env_path = if env_id.is_empty() {
+        None
+    } else {
+        ensure!(tree.is_empty(), "No environment sharing with worktrees");
+        Some(secrets::resolve(&data, env_id)?)
+    };
     let fingerprint = digest(serde_json::to_vec(&json!([
         key, tree, hash, sub, cmd, dir, env_id
     ]))?);
     let trusted = tree.is_empty() && reg.trusted.get(key) == Some(&hash);
     if op == "plan" {
         return Ok(
-            json!({"exec":exec,"cwd":dir,"fingerprint":fingerprint,"trusted":trusted,"commands":target["commands"],"env":env_id}),
+            json!({"exec":exec,"cwd":dir,"fingerprint":fingerprint,"trusted":trusted,"commands":target["commands"],"env":env_path}),
         );
     }
     ensure!(
         v["fingerprint"] == fingerprint && (trusted || v["approved"] == true),
         "Approval required. Review the current revision again."
     );
-    let vars = BTreeMap::new();
+    let vars = if let Some(file) = env_path {
+        devdeck_env::load(&path, &file)
+            .map_err(|_| anyhow::anyhow!("Cannot safely read the selected environment file"))?
+    } else {
+        BTreeMap::new()
+    };
     let label = format!("{} / {name}", field(target, "name")?);
     let id = rt.manager.start(&label, &dir, exec, vars)?;
     if tree.is_empty() && v["remember"] == true {

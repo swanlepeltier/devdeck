@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 mod forge;
 mod runtime;
+mod secrets;
 #[cfg(test)]
 mod tests;
 mod workspace;
@@ -78,6 +79,9 @@ impl StateData {
         }))
     }
     fn action(&self, op: &str, v: Value) -> Result<Value> {
+        if matches!(op, "keys" | "reveal" | "set") {
+            return secrets::dispatch(self, op, &v);
+        }
         if matches!(
             op,
             "prepare" | "plan" | "start" | "stop" | "stopAll" | "runtime" | "cleanup"
