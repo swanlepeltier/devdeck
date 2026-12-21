@@ -58,7 +58,7 @@ impl Workspace {
                     dirs.skip_current_dir();
                     continue;
                 }
-                if !repo(path) {
+                if path.to_str().is_none() || !repo(path) {
                     continue;
                 }
                 dirs.skip_current_dir();
@@ -102,7 +102,7 @@ fn repo(root: &Path) -> bool {
         .symlink_metadata()
         .is_ok_and(|m| m.is_dir() || m.is_file())
 }
-fn status(path: &Path) -> Value {
+pub fn status(path: &Path) -> Value {
     let out = Command::new("git")
         .args([
             "--no-optional-locks",

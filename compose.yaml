@@ -6,6 +6,7 @@ services:
     network_mode: host
     user: "${DEVDECK_UID:-1000}:${DEVDECK_GID:-1000}"
     environment:
+      DEVDECK_OFFLINE: "${DEVDECK_OFFLINE:-0}"
       DEVDECK_PORT: "${DEVDECK_PORT:-7340}"
       DEVDECK_READ_ONLY: "${DEVDECK_READ_ONLY:-0}"
     volumes:

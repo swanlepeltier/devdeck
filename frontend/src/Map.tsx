@@ -32,6 +32,13 @@ function ProjectNode({
   const item = part || p;
   return (
     <div
+      style={
+        group
+          ? {
+              boxShadow: `0 0 0 3px hsl(${Array.from(group).reduce((a, b) => (a * 31 + b.charCodeAt(0)) % 360, 0)} 55% 65% / 55%)`,
+            }
+          : undefined
+      }
       className={
         "project " + (active ? "selected " : "") + (part ? "child" : "")
       }
@@ -109,18 +116,15 @@ export function MapView({
         ids.set(p.id + "/" + s.id, p.key + "/" + s.id),
       );
     });
-    items.forEach((p, i) => {
+    items.forEach((p) => {
+      if (p.subprojects.length) row = Math.ceil(row / 3) * 3;
       const parts = [undefined, ...p.subprojects];
       parts.forEach((part, j) => {
         const id = p.key + (part ? "/" + part.id : "");
-        const position =
-          layout.positions[id] ||
-          (part
-            ? { x: 370 * j, y: row * 230 }
-            : {
-                x: (p.subprojects.length ? 0 : row % 3) * 360,
-                y: (p.subprojects.length ? row : Math.floor(row / 3)) * 240,
-              });
+        const position = layout.positions[id] || {
+          x: ((row % 3) + j) * 365,
+          y: Math.floor(row / 3) * 255,
+        };
         nodes.push({
           type: "project",
           id,
@@ -135,12 +139,11 @@ export function MapView({
         });
         if (part) add(p.key, id);
         for (const l of (part || p).links || []) {
-          const target = ids.get(l.project);
+          const target = ids.get(p.id + "/" + l.project) ?? ids.get(l.project);
           if (target) add(id, target, l.label);
         }
       });
       row += p.subprojects.length ? 3 : 1;
-      void i;
     });
     for (const e of layout.edges)
       if (

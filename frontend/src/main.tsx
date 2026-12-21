@@ -106,8 +106,12 @@ function App() {
   const projects = data?.projects || [];
   const project = projects.find((p) => p.key === id);
   const r = useRunner(ready);
-  const forge = useForge(projects, ready),
-    counts = forge.counts;
+  const forge = useForge(projects, ready);
+  const countKey = JSON.stringify(forge.counts);
+  const counts = useMemo(
+    () => JSON.parse(countKey) as Record<string, number>,
+    [countKey],
+  );
   const [target, setTarget] = useState<Target>();
   function review(t: Target) {
     setTarget(t);
@@ -555,7 +559,10 @@ function App() {
         <footer className="status line">
           <span className="mint">Local workspace</span>
           {visible.length} projects
-          <span className="push">{data?.roots.length} roots</span>
+          <button className="push" onClick={() => navigate("Processes")}>
+            {r.jobs.filter((j) => j.running).length} running
+          </button>
+          {data?.roots.length} {data?.roots.length === 1 ? "root" : "roots"}
         </footer>
       </main>
       {modal && (

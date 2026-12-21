@@ -109,6 +109,10 @@ pub fn dispatch(s: &StateData, op: &str, v: &Value) -> Result<Value> {
         let pr = v["number"].as_u64();
         let branch = v["branch"].as_str();
         ensure!(pr.is_some() != branch.is_some(), "Select a PR or branch");
+        ensure!(
+            pr.is_none() || !env::var("DEVDECK_OFFLINE").is_ok_and(|s| s == "1"),
+            "Offline mode is enabled"
+        );
         let sha = devdeck_git::prepare(&root, &dest, branch, pr, v["sha"].as_str())?;
         let tree = json!({"id":id,"key":key,"path":dest,"branch":branch,"number":pr,"sha":sha});
         reg.trees.insert(id, tree.clone());
@@ -171,7 +175,9 @@ pub fn dispatch(s: &StateData, op: &str, v: &Value) -> Result<Value> {
     let fingerprint = digest(serde_json::to_vec(&json!([
         key, tree, hash, sub, cmd, dir, env_id
     ]))?);
-    let trusted = tree.is_empty() && reg.trusted.get(key) == Some(&hash);
+    let trusted = tree.is_empty()
+        && reg.trusted.get(key) == Some(&hash)
+        && workspace::status(&path)["dirty"] == false;
     if op == "plan" {
         return Ok(
             json!({"exec":exec,"cwd":dir,"fingerprint":fingerprint,"trusted":trusted,"commands":target["commands"],"env":env_path}),

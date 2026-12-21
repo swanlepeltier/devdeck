@@ -2,6 +2,23 @@
 use super::*;
 use devdeck_gh as gh;
 use devdeck_git as git;
+// Do not display tracked dotenv content, including the deleted side of a rename.
+pub fn visible_diff(raw: &str) -> String {
+    let mut visible = String::new();
+    let mut hide = true;
+    for line in raw.split_inclusive('\n') {
+        if line.starts_with("diff --git ") {
+            hide = line.contains(".env");
+            if hide {
+                visible.push_str("diff --git [environment file hidden]\n");
+            }
+        }
+        if !hide {
+            visible.push_str(line);
+        }
+    }
+    visible
+}
 pub fn dispatch(state: &StateData, op: &str, v: &Value) -> Result<Value> {
     let workspace = state
         .ws
@@ -67,7 +84,7 @@ pub fn dispatch(state: &StateData, op: &str, v: &Value) -> Result<Value> {
                 );
                 patch
             };
-            Ok(json!(diff))
+            Ok(json!(visible_diff(&diff)))
         }
         "merge" => {
             gh::merge(&path, number()?, field(v, "sha")?, field(v, "method")?)?;

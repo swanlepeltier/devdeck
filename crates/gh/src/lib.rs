@@ -86,8 +86,8 @@ fn pr_args(command: &mut Command, verb: &str, slug: &str, n: u64) -> Result<()> 
 
 pub fn available() -> bool {
     let mut command = gh_command("");
-    command.arg("--version");
-    process::run(command, "check GitHub CLI", Duration::from_secs(3)).is_ok()
+    command.args(["auth", "status", "--hostname", "github.com"]);
+    process::run(command, "check GitHub login", Duration::from_secs(12)).is_ok()
 }
 
 pub fn repos() -> Result<Value> {
@@ -312,6 +312,13 @@ fn normalize_prs(output: &str, slug: &str) -> Result<Value> {
                     (author.login, agent)
                 },
             );
+            let prefixes = std::env::var("DEVDECK_AGENT_PREFIXES")
+                .unwrap_or_else(|_| "codex/,claude/,copilot/,agent/,hermes/".into());
+            let agent = agent
+                || prefixes
+                    .split(',')
+                    .map(str::trim)
+                    .any(|prefix| !prefix.is_empty() && pr.head_ref_name.starts_with(prefix));
             Ok(json!({
                 "number": pr.number, "title": pr.title, "author": author, "agent": agent,
                 "ci": ci_result(pr.status_check_rollup.as_deref().unwrap_or_default()),

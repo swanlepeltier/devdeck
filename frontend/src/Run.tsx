@@ -314,6 +314,14 @@ export function Processes({ r }: { r: Controller }) {
             <TerminalSquare />
             {j.label} #{j.id}
           </button>
+          {j.ports?.some((port) =>
+            r.jobs.some(
+              (other) =>
+                other.id !== j.id &&
+                other.running &&
+                other.ports?.includes(port),
+            ),
+          ) && <span className="amber">Shared port</span>}
           <span className={j.running ? "mint" : ""}>
             {j.running ? "Running" : "Exited " + (j.exit ?? "")}
           </span>

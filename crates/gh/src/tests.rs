@@ -23,6 +23,15 @@ fn mocked_gh_pr_json_normalizes_exact_shape() {
 }
 
 #[test]
+fn human_push_with_agent_branch_is_marked() {
+    let mock = json!([{"number":1,"title":"Task","author":{"login":"user"},"headRefName":"codex/task","headRefOid":"b".repeat(40),"url":"https://github.com/owner/repo/pull/1","mergeable":"UNKNOWN"}]);
+    assert_eq!(
+        normalize_prs(&mock.to_string(), "owner/repo").unwrap()[0]["agent"],
+        true
+    );
+}
+
+#[test]
 fn mocked_gh_repos_output_has_only_validated_slugs() {
     let result = list_repos_with(|command, _| {
         let args: Vec<_> = command.get_args().collect();

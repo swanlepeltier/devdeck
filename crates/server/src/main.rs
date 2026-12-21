@@ -63,11 +63,11 @@ impl StateData {
     fn new(home: PathBuf, port: u16, token: String) -> Result<Shared> {
         let path = home.join("workspace.json");
         let mut w: Workspace = if path.try_exists()? {
-            serde_json::from_slice(&fs::read(path)?)?
+            serde_json::from_slice(&fs::read(&path)?)?
         } else {
             Workspace::default()
         };
-        if let Some(r) = env::var_os("DEVDECK_ROOT").filter(|_| w.roots.is_empty()) {
+        if let Some(r) = env::var_os("DEVDECK_ROOT").filter(|_| !path.exists()) {
             w.roots.push(fs::canonicalize(r)?)
         }
         Ok(Arc::new(Self {
@@ -92,6 +92,15 @@ impl StateData {
             op,
             "github" | "repos" | "clone" | "prs" | "branches" | "diff" | "merge" | "close"
         ) {
+            if env::var("DEVDECK_OFFLINE").is_ok_and(|s| s == "1")
+                && op != "branches"
+                && !(op == "diff" && v["branch"].is_string())
+            {
+                if op == "github" {
+                    return Ok(json!(false));
+                }
+                bail!("Offline mode is enabled")
+            }
             return forge::dispatch(self, op, &v);
         }
         let mut w = self
@@ -253,9 +262,14 @@ async fn main() -> Result<()> {
         "Invalid configuration directory"
     );
     fs::set_permissions(&home, fs::Permissions::from_mode(0o700))?;
-    let lock = fs::File::create(home.join("instance.lock"))?;
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .mode(0o600)
+        .open(home.join("instance.lock"))?;
     lock.try_lock().context("DevDeck already running")?;
     let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
+    let home = home.canonicalize()?;
     let state = StateData::new(home.clone(), port, random()?)?;
     atomic(&home.join("session"), state.token.as_bytes())?;
     println!(
