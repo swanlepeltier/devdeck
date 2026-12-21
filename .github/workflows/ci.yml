@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+name: Verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci && npm run check:licenses -- --inventory && npm run build
+        working-directory: frontend
+      - run: git diff --exit-code -- THIRD_PARTY_LICENSES
+      - run: cargo fmt --all --check && cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace --locked && cargo build --locked
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check

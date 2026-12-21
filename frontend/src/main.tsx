@@ -1,0 +1,550 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { useEffect, useState, useRef, useMemo, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+} from "@tanstack/react-query";
+import {
+  PanelsTopLeft,
+  Network,
+  Settings,
+  Info,
+  FolderPlus,
+  RefreshCw,
+  Search,
+  X,
+  Layers,
+  Menu,
+  GitBranch,
+  ArrowRight,
+  LockKeyhole,
+  FolderGit2,
+  Check,
+  CircleAlert,
+} from "lucide-react";
+import {
+  api,
+  useUI,
+  report,
+  unlock,
+  type Project,
+  type Layout,
+  type Workspace,
+} from "./api";
+import { MapView } from "./Map";
+import "./style.css";
+const cache = new QueryClient({
+  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+});
+const blank: Layout = { positions: {}, groups: {}, edges: [] };
+function Brand() {
+  return (
+    <div className="brand line">
+      <Layers />
+      DevDeck
+    </div>
+  );
+}
+function Modal({
+  title,
+  close,
+  children,
+}: {
+  title: string;
+  close: () => void;
+  children: ReactNode;
+}) {
+  const d = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    d.current?.showModal();
+  }, []);
+  return (
+    <dialog ref={d} onCancel={close}>
+      <header className="line">
+        <h2>{title}</h2>
+        <button className="push" aria-label="Close" onClick={close}>
+          <X />
+        </button>
+      </header>
+      {children}
+    </dialog>
+  );
+}
+function App() {
+  const [ready, setReady] = useState(false),
+    [busy, setBusy] = useState(false),
+    [view, setView] = useState("Project map"),
+    [menu, setMenu] = useState(false),
+    [modal, setModal] = useState(""),
+    [q, setQ] = useState(""),
+    [filter, setFilter] = useState("All projects"),
+    [id, setId] = useState(""),
+    [sub, setSub] = useState(""),
+    [command, setCommand] = useState(""),
+    [layout, setLayout] = useState<Layout>(blank);
+  const error = useUI((s) => s.error);
+  const { data, refetch, isFetching } = useQuery<Workspace>({
+    queryKey: ["workspace"],
+    enabled: ready,
+    queryFn: () => api("scan"),
+    refetchInterval: 30000,
+    throwOnError: false,
+  });
+  const refresh = () => {
+    void refetch().then((r) => {
+      if (r.error) report(r.error);
+    });
+  };
+  const projects = data?.projects || [];
+  const project = projects.find((p) => p.key === id);
+  const counts: Record<string, number> = {};
+  const visible = useMemo(
+    () =>
+      projects.filter(
+        (p) =>
+          [
+            p.name,
+            p.path,
+            p.description,
+            ...p.stack,
+            ...p.tags,
+            p.git.branch,
+            layout.groups[p.key],
+            ...p.subprojects.map((s) => s.name),
+          ]
+            .join(" ")
+            .toLowerCase()
+            .includes(q.toLowerCase()) &&
+          (filter === "All projects" ||
+            (filter === "Uncommitted"
+              ? p.git.dirty
+              : layout.groups[p.key] === filter)),
+      ),
+    [projects, q, filter, layout],
+  );
+  const select = (p: Project, child = "") => {
+    setId(p.key);
+    setSub(child);
+    setMenu(false);
+    setModal("");
+  };
+  const pending = useRef(Promise.resolve());
+  const save = (l: Layout) => {
+    setLayout(l);
+    pending.current = pending.current
+      .then(async () => {
+        await api("layout", { layout: l });
+      })
+      .catch(report);
+  };
+  const views = [
+    ["Project map", Network],
+    ["Overview", PanelsTopLeft],
+  ] as const;
+  function navigate(name: string) {
+    setId("");
+    setView(name);
+    setMenu(false);
+    setModal("");
+  }
+  function show(name: string) {
+    setCommand("");
+    setMenu(false);
+    setModal(name);
+  }
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (!ready) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        show("Commands");
+      }
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) {
+        setId("");
+        setMenu(false);
+      }
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [ready]);
+  const commands: [string, () => void][] = [
+    ...views.map(([v]): [string, () => void] => [v, () => navigate(v)]),
+    [
+      "Refresh workspace",
+      () => {
+        refresh();
+        show("");
+      },
+    ],
+    ["Configure roots", () => show("Workspace folders")],
+    ...projects.map((p): [string, () => void] => [
+      "Open " + p.name,
+      () => select(p),
+    ]),
+  ];
+  const notice = error && (
+    <div role="alert" className="notice line">
+      <CircleAlert />
+      {error}
+      <button aria-label="Dismiss" onClick={() => report("")}>
+        <X />
+      </button>
+    </div>
+  );
+  if (!ready)
+    return (
+      <main className="center">
+        <form
+          className="login"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const input = e.currentTarget.elements.namedItem(
+              "session",
+            ) as HTMLInputElement;
+            unlock(input.value.trim());
+            input.value = "";
+            setBusy(true);
+            try {
+              const w = await api<Workspace>("scan");
+              cache.setQueryData(["workspace"], w);
+              setLayout(w.layout || blank);
+              report("");
+              setReady(true);
+            } catch (e) {
+              unlock("");
+              report(e);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <Brand />
+          <h1>Unlock your workspace</h1>
+          <p>
+            Run <code>devdeck token</code> on the host. With Compose, use{" "}
+            <code>docker compose exec devdeck devdeck token</code>.
+          </p>
+          <label>
+            Session token
+            <input
+              autoFocus
+              autoComplete="off"
+              name="session"
+              type="password"
+              required
+            />
+          </label>
+          <button className="primary" disabled={busy}>
+            <LockKeyhole />
+            {busy ? "Scanning…" : "Unlock DevDeck"}
+          </button>
+          {notice}
+        </form>
+      </main>
+    );
+  return (
+    <div className="shell">
+      <aside className={"rail " + (menu ? "shown" : "")}>
+        <Brand />
+        <button className="search" onClick={() => show("Commands")}>
+          <Search />
+          Commands<kbd className="push">Ctrl K</kbd>
+        </button>
+        {views.map(([name, Icon]) => (
+          <button
+            key={name}
+            onClick={() => navigate(name)}
+            className={view === name ? "active" : ""}
+          >
+            <Icon />
+            {name}
+          </button>
+        ))}
+        <div className="line railTitle">
+          Projects <span>{projects.length}</span>
+          <button
+            className="push"
+            aria-label="Manage folders"
+            onClick={() => show("Workspace folders")}
+          >
+            <FolderPlus />
+          </button>
+        </div>
+        <section className="grow overflow-auto">
+          {projects.map((p) => (
+            <button
+              key={p.key}
+              className={p.key === id ? "active" : ""}
+              onClick={() => select(p)}
+            >
+              <FolderGit2 />
+              <span className="truncate">{p.name}</span>
+              {p.git.dirty && <i className="dot push" />}
+            </button>
+          ))}
+        </section>
+        <button onClick={() => show("Workspace folders")}>
+          <Settings />
+          Workspace folders
+        </button>
+        <button onClick={() => show("About")}>
+          <Info />
+          About<span className="push">v{data?.version}</span>
+        </button>
+      </aside>
+      <main className="desk">
+        <header className="bar line">
+          <button
+            className="mobile"
+            onClick={() => setMenu(!menu)}
+            aria-label="Menu"
+          >
+            <Menu />
+          </button>
+          <h1>{view}</h1>
+          <div className="push line">
+            <button onClick={refresh} aria-label="Refresh">
+              <RefreshCw className={isFetching ? "spin" : ""} />
+            </button>
+            <button
+              className="primary"
+              onClick={() => show("Workspace folders")}
+            >
+              <FolderPlus />
+              Add folder
+            </button>
+          </div>
+        </header>
+        {notice}
+        <div className="tray">
+          <div className="surface">
+            {["Project map", "Overview"].includes(view) && (
+              <>
+                <div className="tools line">
+                  <label className="line">
+                    <Search />
+                    <input
+                      placeholder="Find a project, branch or stack"
+                      value={q}
+                      onChange={(e) => setQ(e.target.value)}
+                    />
+                  </label>
+                  <select
+                    aria-label="Filter projects"
+                    value={filter}
+                    onChange={(e) => setFilter(e.target.value)}
+                  >
+                    {[
+                      "All projects",
+                      "Uncommitted",
+                      ...new Set(Object.values(layout.groups).filter(Boolean)),
+                    ].map((g) => (
+                      <option key={g}>{g}</option>
+                    ))}
+                  </select>
+                </div>
+                {!visible.length ? (
+                  <div className="center empty">
+                    <Network />
+                    <h2>
+                      {projects.length
+                        ? "No matching projects"
+                        : "Map your repositories"}
+                    </h2>
+                    <p>
+                      {projects.length
+                        ? "Change your search or filter."
+                        : "Add a folder on the host to discover Git projects. Scanning does not run project commands."}
+                    </p>
+                    <button
+                      onClick={() =>
+                        projects.length
+                          ? (setQ(""), setFilter("All projects"))
+                          : show("Workspace folders")
+                      }
+                    >
+                      {projects.length ? "Clear filters" : "Choose a folder"}
+                      <ArrowRight />
+                    </button>
+                  </div>
+                ) : view === "Project map" ? (
+                  <MapView
+                    items={visible}
+                    select={select}
+                    selected={id}
+                    layout={layout}
+                    save={save}
+                    counts={counts}
+                  />
+                ) : (
+                  <section className="list">
+                    {visible.map((p) => (
+                      <button
+                        className="row"
+                        key={p.key}
+                        onClick={() => select(p)}
+                      >
+                        <FolderGit2 />
+                        <strong>{p.name}</strong>
+                        <code>{p.git.branch}</code>
+                        <span className="push">
+                          {counts[p.key] != null ? counts[p.key] + " PRs" : ""}
+                        </span>
+                        <span className={p.git.dirty ? "amber" : "mint"}>
+                          {p.git.dirty
+                            ? "Uncommitted"
+                            : p.git.sha
+                              ? "Clean"
+                              : "Unavailable"}
+                        </span>
+                      </button>
+                    ))}
+                  </section>
+                )}
+              </>
+            )}
+          </div>
+          {project && (
+            <aside className="inspector" key={id + sub}>
+              <header className="line">
+                <h2>{project.name}</h2>
+                <button
+                  aria-label="Close inspector"
+                  className="push"
+                  onClick={() => setId("")}
+                >
+                  <X />
+                </button>
+              </header>
+              <code>{project.path}</code>
+              <p className="line">
+                <GitBranch />
+                {project.git.branch}
+              </p>
+              <form
+                className="line"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  save({
+                    ...layout,
+                    groups: {
+                      ...layout.groups,
+                      [id]: String(
+                        new FormData(e.currentTarget).get("group"),
+                      ).trim(),
+                    },
+                  });
+                }}
+              >
+                <input
+                  name="group"
+                  placeholder="Group name"
+                  maxLength={40}
+                  defaultValue={layout.groups[id] || ""}
+                />
+                <button aria-label="Save group">
+                  <Check />
+                </button>
+              </form>
+            </aside>
+          )}
+        </div>
+        <footer className="status line">
+          <span className="mint">Local workspace</span>
+          {visible.length} projects
+          <span className="push">{data?.roots.length} roots</span>
+        </footer>
+      </main>
+      {modal && (
+        <Modal title={modal} close={() => show("")}>
+          {modal === "Workspace folders" && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const roots = String(new FormData(e.currentTarget).get("roots"))
+                  .split("\n")
+                  .map((s) => s.trim())
+                  .filter(Boolean);
+                try {
+                  await api("roots", { roots });
+                  refresh();
+                  show("");
+                } catch (e) {
+                  report(e);
+                  show("");
+                }
+              }}
+            >
+              <p>
+                Absolute paths on the DevDeck host, one per line. In Docker use
+                /projects.
+              </p>
+              <textarea
+                name="roots"
+                autoFocus
+                defaultValue={data?.roots.join("\n")}
+                placeholder="/home/me/projects"
+              />
+              <button className="primary">Save and scan</button>
+            </form>
+          )}
+          {modal === "Commands" && (
+            <>
+              <input
+                autoFocus
+                placeholder="Find a command…"
+                value={command}
+                onChange={(e) => setCommand(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter")
+                    commands.find(([s]) =>
+                      s.toLowerCase().includes(command.toLowerCase()),
+                    )?.[1]();
+                }}
+              />
+              {commands
+                .filter(([s]) =>
+                  s.toLowerCase().includes(command.toLowerCase()),
+                )
+                .map(([s, fn], i) => (
+                  <button key={i} onClick={fn}>
+                    {s}
+                  </button>
+                ))}
+            </>
+          )}
+          {modal === "About" && (
+            <>
+              <Brand />
+              <p>
+                Version {data?.version} · Copyright (c) 2026 Swan LE PELTIER
+              </p>
+              <a
+                href="https://github.com/swanlepeltier/devdeck"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Source code
+              </a>{" "}
+              ·{" "}
+              <a
+                href="https://github.com/swanlepeltier/devdeck/blob/main/LICENSE"
+                target="_blank"
+                rel="noreferrer"
+              >
+                AGPL-3.0-only
+              </a>
+            </>
+          )}
+        </Modal>
+      )}
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(
+  <QueryClientProvider client={cache}>
+    <App />
+  </QueryClientProvider>,
+);

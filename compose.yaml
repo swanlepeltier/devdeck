@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+services:
+  devdeck:
+    build: .
+    init: true
+    network_mode: host
+    user: "${DEVDECK_UID:-1000}:${DEVDECK_GID:-1000}"
+    environment:
+      DEVDECK_PORT: "${DEVDECK_PORT:-7340}"
+      DEVDECK_READ_ONLY: "${DEVDECK_READ_ONLY:-0}"
+    volumes:
+      - "${DEVDECK_PROJECTS:-./projects}:/projects"
+      - "${DEVDECK_STATE:-./.devdeck-data}:/state"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=256m
+    stop_grace_period: 15s

@@ -1,0 +1,256 @@
+Dependency inventory (including development and platform-specific packages)
+Generated with npm run check:licenses -- --inventory
+
+cargo aho-corasick 1.1.5  Unlicense OR MIT
+cargo anyhow 1.0.105  MIT OR Apache-2.0
+cargo atomic-waker 1.1.2  Apache-2.0 OR MIT
+cargo axum 0.8.9  MIT
+cargo axum-core 0.5.6  MIT
+cargo base64 0.22.1  MIT OR Apache-2.0
+cargo bitflags 1.3.2  MIT/Apache-2.0
+cargo bitflags 2.13.2  MIT OR Apache-2.0
+cargo block-buffer 0.10.4  MIT OR Apache-2.0
+cargo block-buffer 0.12.3  MIT OR Apache-2.0
+cargo bytes 1.12.2  MIT
+cargo cfg-if 1.0.5  MIT OR Apache-2.0
+cargo cfg_aliases 0.1.1  MIT
+cargo const-oid 0.10.3  Apache-2.0 OR MIT
+cargo cpufeatures 0.2.17  MIT OR Apache-2.0
+cargo cpufeatures 0.3.2  MIT OR Apache-2.0
+cargo crypto-common 0.1.7  MIT OR Apache-2.0
+cargo crypto-common 0.2.2  MIT OR Apache-2.0
+cargo data-encoding 2.11.1  MIT
+cargo digest 0.10.7  MIT OR Apache-2.0
+cargo digest 0.11.3  MIT OR Apache-2.0
+cargo dotenvy 0.15.7  MIT
+cargo downcast-rs 1.2.1  MIT/Apache-2.0
+cargo dyn-clone 1.0.20  MIT OR Apache-2.0
+cargo equivalent 1.0.3  Apache-2.0 OR MIT
+cargo errno 0.3.15  MIT OR Apache-2.0
+cargo fastrand 2.5.0  Apache-2.0 OR MIT
+cargo filedescriptor 0.8.3  MIT
+cargo form_urlencoded 1.2.3  MIT OR Apache-2.0
+cargo futures-core 0.3.34  MIT OR Apache-2.0
+cargo futures-sink 0.3.34  MIT OR Apache-2.0
+cargo futures-task 0.3.34  MIT OR Apache-2.0
+cargo futures-util 0.3.34  MIT OR Apache-2.0
+cargo generic-array 0.14.7  MIT
+cargo getrandom 0.3.4  MIT OR Apache-2.0
+cargo getrandom 0.4.4  MIT OR Apache-2.0
+cargo hashbrown 0.17.2  MIT OR Apache-2.0
+cargo http 1.6.0  MIT OR Apache-2.0
+cargo http-body 1.1.0  MIT
+cargo http-body-util 0.1.5  MIT
+cargo httparse 1.10.1  MIT OR Apache-2.0
+cargo httpdate 1.0.4  MIT OR Apache-2.0
+cargo hybrid-array 0.4.16  MIT OR Apache-2.0
+cargo hyper 1.13.1  MIT
+cargo hyper-util 0.1.22  MIT
+cargo indexmap 2.15.0  Apache-2.0 OR MIT
+cargo itoa 1.0.19  MIT OR Apache-2.0
+cargo lazy_static 1.5.1  MIT OR Apache-2.0
+cargo libc 0.2.192  MIT OR Apache-2.0
+cargo linux-raw-sys 0.12.1  Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
+cargo log 0.4.35  MIT OR Apache-2.0
+cargo matchit 0.8.4  MIT AND BSD-3-Clause
+cargo memchr 2.8.4  Unlicense OR MIT
+cargo mime 0.3.18  MIT OR Apache-2.0
+cargo mime_guess 2.0.5  MIT
+cargo mio 1.2.6  MIT
+cargo nix 0.28.0  MIT
+cargo once_cell 1.21.4  MIT OR Apache-2.0
+cargo percent-encoding 2.3.2  MIT OR Apache-2.0
+cargo pin-project-lite 0.2.19  Apache-2.0 OR MIT
+cargo portable-pty 0.9.0  MIT
+cargo ppv-lite86 0.2.21  MIT OR Apache-2.0
+cargo proc-macro2 1.0.107  MIT OR Apache-2.0
+cargo quote 1.0.47  MIT OR Apache-2.0
+cargo r-efi 5.3.0  MIT OR Apache-2.0 OR LGPL-2.1-or-later
+cargo r-efi 7.2.0  MIT OR Apache-2.0 OR LGPL-2.1-or-later
+cargo rand 0.9.5  MIT OR Apache-2.0
+cargo rand_chacha 0.9.0  MIT OR Apache-2.0
+cargo rand_core 0.9.5  MIT OR Apache-2.0
+cargo ref-cast 1.0.27  MIT OR Apache-2.0
+cargo ref-cast-impl 1.0.27  MIT OR Apache-2.0
+cargo regex 1.13.2  MIT OR Apache-2.0
+cargo regex-automata 0.4.19  MIT OR Apache-2.0
+cargo regex-syntax 0.8.12  MIT OR Apache-2.0
+cargo rust-embed 8.14.0  MIT
+cargo rust-embed-impl 8.14.0  MIT
+cargo rust-embed-utils 8.14.0  MIT
+cargo rustix 1.1.6  Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
+cargo ryu 1.0.23  Apache-2.0 OR BSL-1.0
+cargo same-file 1.0.6  Unlicense/MIT
+cargo schemars 1.2.3  MIT
+cargo schemars_derive 1.2.3  MIT
+cargo serde 1.0.230  MIT OR Apache-2.0
+cargo serde_core 1.0.230  MIT OR Apache-2.0
+cargo serde_derive 1.0.230  MIT OR Apache-2.0
+cargo serde_derive_internals 0.30.0  MIT OR Apache-2.0
+cargo serde_json 1.0.157  MIT OR Apache-2.0
+cargo serde_path_to_error 0.1.20  MIT OR Apache-2.0
+cargo serde_spanned 1.1.3  MIT OR Apache-2.0
+cargo serde_urlencoded 0.7.1  MIT/Apache-2.0
+cargo serde_yaml_ng 0.10.0  MIT
+cargo serial2 0.2.41  BSD-2-Clause OR Apache-2.0
+cargo sha1 0.10.7  MIT OR Apache-2.0
+cargo sha2 0.10.9  MIT OR Apache-2.0
+cargo sha2 0.11.3  MIT OR Apache-2.0
+cargo shared_library 0.1.9  Apache-2.0/MIT
+cargo shell-words 1.1.1  MIT/Apache-2.0
+cargo signal-hook-registry 1.4.9  MIT OR Apache-2.0
+cargo slab 0.4.12  MIT
+cargo smallvec 1.16.7  MIT OR Apache-2.0
+cargo socket2 0.6.7  MIT OR Apache-2.0
+cargo subtle 2.6.1  BSD-3-Clause
+cargo syn 2.0.119  MIT OR Apache-2.0
+cargo syn 3.0.10  MIT OR Apache-2.0
+cargo sync_wrapper 1.0.3  Apache-2.0
+cargo tempfile 3.27.0  MIT OR Apache-2.0
+cargo thiserror 1.0.69  MIT OR Apache-2.0
+cargo thiserror 2.0.21  MIT OR Apache-2.0
+cargo thiserror-impl 1.0.69  MIT OR Apache-2.0
+cargo thiserror-impl 2.0.21  MIT OR Apache-2.0
+cargo tokio 1.55.0  MIT
+cargo tokio-macros 2.7.2  MIT
+cargo tokio-tungstenite 0.29.0  MIT
+cargo toml 0.9.12+spec-1.1.0  MIT OR Apache-2.0
+cargo toml_datetime 0.7.5+spec-1.1.0  MIT OR Apache-2.0
+cargo toml_parser 1.1.7+spec-1.1.0  MIT OR Apache-2.0
+cargo toml_writer 1.2.0+spec-1.1.0  MIT OR Apache-2.0
+cargo tower 0.5.3  MIT
+cargo tower-layer 0.3.3  MIT
+cargo tower-service 0.3.3  MIT
+cargo tracing 0.1.45  MIT
+cargo tracing-core 0.1.37  MIT
+cargo tungstenite 0.29.0  MIT OR Apache-2.0
+cargo typenum 1.20.1  MIT OR Apache-2.0
+cargo unicase 2.10.0  MIT OR Apache-2.0
+cargo unicode-ident 1.0.27  (MIT OR Apache-2.0) AND Unicode-3.0
+cargo unsafe-libyaml 0.2.11  MIT
+cargo version_check 0.9.5  MIT/Apache-2.0
+cargo walkdir 2.5.1  Unlicense/MIT
+cargo wasi 0.11.1+wasi-snapshot-preview1  Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
+cargo wasip2 1.0.4+wasi-0.2.12  Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
+cargo winapi 0.3.9  MIT/Apache-2.0
+cargo winapi-i686-pc-windows-gnu 0.4.0  MIT/Apache-2.0
+cargo winapi-util 0.1.11  Unlicense OR MIT
+cargo winapi-x86_64-pc-windows-gnu 0.4.0  MIT/Apache-2.0
+cargo windows-link 0.101.0  MIT OR Apache-2.0
+cargo windows-link 0.2.1  MIT OR Apache-2.0
+cargo windows-sys 0.61.2  MIT OR Apache-2.0
+cargo winnow 0.7.15  MIT
+cargo winnow 1.0.5  MIT
+cargo winreg 0.10.1  MIT
+cargo wit-bindgen 0.57.1  Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT
+cargo zerocopy 0.8.66  BSD-2-Clause OR Apache-2.0 OR MIT
+cargo zerocopy-derive 0.8.66  BSD-2-Clause OR Apache-2.0 OR MIT
+cargo zmij 1.0.23  MIT
+npm @emnapi/core 1.11.3  MIT
+npm @emnapi/runtime 1.11.3  MIT
+npm @emnapi/wasi-threads 1.2.3  MIT
+npm @jridgewell/gen-mapping 0.3.13  MIT
+npm @jridgewell/remapping 2.3.5  MIT
+npm @jridgewell/resolve-uri 3.1.3  MIT
+npm @jridgewell/sourcemap-codec 1.6.0  MIT
+npm @jridgewell/trace-mapping 0.3.31  MIT
+npm @napi-rs/wasm-runtime 1.2.2  MIT
+npm @oxc-project/types 0.163.0  MIT
+npm @rolldown/binding-android-arm-eabi 1.5.1  MIT
+npm @rolldown/binding-android-arm64 1.5.1  MIT
+npm @rolldown/binding-darwin-arm64 1.5.1  MIT
+npm @rolldown/binding-darwin-x64 1.5.1  MIT
+npm @rolldown/binding-freebsd-x64 1.5.1  MIT
+npm @rolldown/binding-linux-arm-gnueabihf 1.5.1  MIT
+npm @rolldown/binding-linux-arm64-gnu 1.5.1  MIT
+npm @rolldown/binding-linux-arm64-musl 1.5.1  MIT
+npm @rolldown/binding-linux-ppc64-gnu 1.5.1  MIT
+npm @rolldown/binding-linux-s390x-gnu 1.5.1  MIT
+npm @rolldown/binding-linux-x64-gnu 1.5.1  MIT
+npm @rolldown/binding-linux-x64-musl 1.5.1  MIT
+npm @rolldown/binding-openharmony-arm64 1.5.1  MIT
+npm @rolldown/binding-wasm32-wasi 1.5.1  MIT
+npm @rolldown/binding-win32-arm64-msvc 1.5.1  MIT
+npm @rolldown/binding-win32-x64-msvc 1.5.1  MIT
+npm @rolldown/pluginutils 1.1.2  MIT
+npm @tailwindcss/node 4.3.5  MIT
+npm @tailwindcss/oxide 4.3.5  MIT
+npm @tailwindcss/oxide-android-arm64 4.3.5  MIT
+npm @tailwindcss/oxide-darwin-arm64 4.3.5  MIT
+npm @tailwindcss/oxide-darwin-x64 4.3.5  MIT
+npm @tailwindcss/oxide-freebsd-x64 4.3.5  MIT
+npm @tailwindcss/oxide-linux-arm-gnueabihf 4.3.5  MIT
+npm @tailwindcss/oxide-linux-arm64-gnu 4.3.5  MIT
+npm @tailwindcss/oxide-linux-arm64-musl 4.3.5  MIT
+npm @tailwindcss/oxide-linux-x64-gnu 4.3.5  MIT
+npm @tailwindcss/oxide-linux-x64-musl 4.3.5  MIT
+npm @tailwindcss/oxide-wasm32-wasi 4.3.5  MIT
+npm @tailwindcss/oxide-win32-arm64-msvc 4.3.5  MIT
+npm @tailwindcss/oxide-win32-x64-msvc 4.3.5  MIT
+npm @tailwindcss/vite 4.3.5  MIT
+npm @tanstack/query-core 5.108.9  MIT
+npm @tanstack/react-query 5.108.9  MIT
+npm @tybys/wasm-util 0.10.3  MIT
+npm @types/d3-color 3.1.3  MIT
+npm @types/d3-drag 3.0.7  MIT
+npm @types/d3-interpolate 3.0.4  MIT
+npm @types/d3-selection 3.0.14  MIT
+npm @types/d3-transition 3.0.9  MIT
+npm @types/d3-zoom 3.0.9  MIT
+npm @types/react 19.3.4  MIT
+npm @types/react-dom 19.3.0  MIT
+npm @xterm/addon-fit 0.11.0  MIT
+npm @xterm/xterm 6.0.0  MIT
+npm @xyflow/react 12.12.1  MIT
+npm @xyflow/system 0.0.84  MIT
+npm classcat 5.0.5  MIT
+npm csstype 3.2.4  MIT
+npm d3-color 3.1.1  ISC
+npm d3-dispatch 3.0.2  ISC
+npm d3-drag 3.0.1  ISC
+npm d3-ease 3.0.2  BSD-3-Clause
+npm d3-interpolate 3.0.2  ISC
+npm d3-selection 3.0.1  ISC
+npm d3-timer 3.0.2  ISC
+npm d3-transition 3.0.2  ISC
+npm d3-zoom 3.0.1  ISC
+npm detect-libc 2.1.2  Apache-2.0
+npm enhanced-resolve 5.27.3  MIT
+npm fdir 6.5.0  MIT
+npm fsevents 2.3.3  MIT
+npm graceful-fs 4.2.12  BlueOak-1.0.0
+npm jiti 2.7.0  MIT
+npm lightningcss 1.33.0  MPL-2.0
+npm lightningcss-android-arm64 1.33.0  MPL-2.0
+npm lightningcss-darwin-arm64 1.33.0  MPL-2.0
+npm lightningcss-darwin-x64 1.33.0  MPL-2.0
+npm lightningcss-freebsd-x64 1.33.0  MPL-2.0
+npm lightningcss-linux-arm-gnueabihf 1.33.0  MPL-2.0
+npm lightningcss-linux-arm64-gnu 1.33.0  MPL-2.0
+npm lightningcss-linux-arm64-musl 1.33.0  MPL-2.0
+npm lightningcss-linux-x64-gnu 1.33.0  MPL-2.0
+npm lightningcss-linux-x64-musl 1.33.0  MPL-2.0
+npm lightningcss-win32-arm64-msvc 1.33.0  MPL-2.0
+npm lightningcss-win32-x64-msvc 1.33.0  MPL-2.0
+npm lucide-react 0.577.0  ISC
+npm magic-string 1.5.1  MIT
+npm nanoid 3.3.20  MIT
+npm napi-windows-process-start-time 0.1.0  MIT
+npm picocolors 1.1.1  ISC
+npm picomatch 4.0.7  MIT
+npm postcss 8.5.35  MIT
+npm prettier 3.10.3  MIT
+npm react 19.3.1  MIT
+npm react-dom 19.3.1  MIT
+npm rolldown 1.5.1  MIT
+npm scheduler 0.28.0  MIT
+npm source-map-js 1.3.0  BSD-3-Clause
+npm tailwindcss 4.3.5  MIT
+npm tapable 2.3.6  MIT
+npm tinyglobby 0.2.17  MIT
+npm tslib 2.8.1  0BSD
+npm typescript 6.0.3  Apache-2.0
+npm use-sync-external-store 1.7.0  MIT
+npm vite 8.4.4  MIT
+npm zustand 4.5.7  MIT
+npm zustand 5.1.0  MIT

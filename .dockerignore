@@ -1,0 +1,11 @@
+*
+!Cargo.*
+!crates/
+!frontend/
+frontend/node_modules
+frontend/dist
+!LICENSE
+!NOTICE
+!THIRD_PARTY_LICENSES
+**/.env*
+**/.git
