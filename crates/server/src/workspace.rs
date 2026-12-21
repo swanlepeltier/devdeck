@@ -101,6 +101,18 @@ fn repo(root: &Path) -> bool {
     root.join(".git")
         .symlink_metadata()
         .is_ok_and(|m| m.is_dir() || m.is_file())
+        && Command::new("git")
+            .args(["--no-optional-locks", "-C"])
+            .arg(root)
+            .args(["rev-parse", "--show-toplevel"])
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .env_remove("GIT_COMMON_DIR")
+            .output()
+            .is_ok_and(|out| {
+                out.status.success()
+                    && out.stdout.strip_suffix(b"\n") == Some(root.as_os_str().as_encoded_bytes())
+            })
 }
 pub fn status(path: &Path) -> Value {
     let out = Command::new("git")
@@ -144,4 +156,72 @@ pub fn status(path: &Path) -> Value {
         }
     }
     json!({"branch":branch,"dirty":dirty,"ahead":ahead,"behind":behind,"sha":sha})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn init(path: &Path) {
+        assert!(
+            Command::new("git")
+                .arg("init")
+                .arg("-q")
+                .arg(path)
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
+
+    #[test]
+    fn stale_git_markers_do_not_hide_nested_repositories() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        std::fs::create_dir(root.join(".git")).unwrap();
+        let container = root.join("container");
+        std::fs::create_dir(&container).unwrap();
+        std::fs::write(container.join(".git"), "gitdir: missing\n").unwrap();
+        let nested = container.join("nested");
+        init(&nested);
+        let mut workspace = Workspace {
+            roots: vec![root],
+            ..Workspace::default()
+        };
+
+        let projects = workspace.scan();
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects[0]["path"], json!(nested));
+        assert_eq!(
+            workspace
+                .resolve(projects[0]["key"].as_str().unwrap())
+                .unwrap(),
+            nested
+        );
+    }
+
+    #[test]
+    fn resolve_rejects_git_marker_redirected_to_a_different_worktree_root() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let repo_path = root.join("repo");
+        init(&repo_path);
+        let mut workspace = Workspace {
+            roots: vec![root],
+            ..Workspace::default()
+        };
+        let projects = workspace.scan();
+        let key = projects[0]["key"].as_str().unwrap();
+        assert!(workspace.resolve(key).is_ok());
+        assert!(
+            Command::new("git")
+                .current_dir(&repo_path)
+                .args(["config", "core.worktree", "../.."])
+                .status()
+                .unwrap()
+                .success()
+        );
+
+        assert!(workspace.resolve(key).is_err());
+    }
 }

@@ -46,7 +46,32 @@ pub(super) fn detect(dir: &Dir, workspace: Option<(&Dir, &str)>, stack: &mut Sta
         .map(|(name, _)| name)
         .or_else(|| local_lock.map(|(name, _)| name))
         .or(local_bun.then_some("bun"));
-    let workspace_lock = context.and_then(|root| find_lock(root, preferred));
+    let workspace_path = workspace.map_or(".", |(_, path)| path);
+    // The current workspace declaration supersedes stale importers and scoped lock entries.
+    let membership = root_project
+        .as_ref()
+        .filter(|p| p.get("workspaces").is_some())
+        .map(|p| member(p, workspace_path));
+    let workspace_lock = context
+        .and_then(|root| find_lock(root, preferred))
+        .filter(|(manager, _)| *manager != "npm" || membership != Some(false));
+    let inherited =
+        workspace_lock.and_then(|(manager, filename)| Lock::read(context?, manager, filename));
+    let npm_member = match &inherited {
+        Some(Lock::Npm(lock)) => {
+            lock["packages"][workspace_path].is_object()
+                || membership == Some(true)
+                || member(&lock["packages"][""], workspace_path)
+        }
+        _ => false,
+    };
+    let scoped_node_modules = match &inherited {
+        Some(Lock::Npm(lock)) => lock["packages"].as_object().is_some_and(|packages| {
+            let prefix = format!("{workspace_path}/node_modules/");
+            packages.keys().any(|key| key.starts_with(&prefix))
+        }),
+        _ => false,
+    };
     let node_version = local_pin.or_else(|| context.and_then(node_pin));
     if has_package || node_version.is_some() {
         stack.add(
@@ -59,7 +84,9 @@ pub(super) fn detect(dir: &Dir, workspace: Option<(&Dir, &str)>, stack: &mut Sta
     }
     if let Some((manager, version)) = configured {
         stack.add(manager, Some(version));
-    } else if let Some((manager, _)) = local_lock.or(workspace_lock) {
+    } else if let Some((manager, _)) = local_lock
+        .or(workspace_lock.filter(|(m, _)| *m != "npm" || npm_member || scoped_node_modules))
+    {
         stack.add(manager, None);
     } else if local_bun {
         stack.add("bun", None);
@@ -68,9 +95,6 @@ pub(super) fn detect(dir: &Dir, workspace: Option<(&Dir, &str)>, stack: &mut Sta
         return;
     };
     let own = local_lock.and_then(|(manager, filename)| Lock::read(dir, manager, filename));
-    let inherited =
-        workspace_lock.and_then(|(manager, filename)| Lock::read(context?, manager, filename));
-    let workspace_path = workspace.map_or(".", |(_, path)| path);
     for (dep, label) in [
         ("react", "React"),
         ("react-native", "React Native"),
@@ -103,9 +127,38 @@ pub(super) fn detect(dir: &Dir, workspace: Option<(&Dir, &str)>, stack: &mut Sta
         let locked = own
             .as_ref()
             .and_then(|lock| lock.version(".", dep, specifier))
-            .or_else(|| inherited.as_ref()?.version(workspace_path, dep, specifier));
+            .or_else(|| match inherited.as_ref()? {
+                Lock::Npm(lock) if !npm_member => lock["packages"]
+                    [format!("{workspace_path}/node_modules/{dep}")]["version"]
+                    .as_str(),
+                lock => lock.version(workspace_path, dep, specifier),
+            });
         stack.add(label, locked.or(Some(specifier)));
     }
+}
+
+fn member(root: &Value, path: &str) -> bool {
+    let patterns = &root["workspaces"];
+    let Some(patterns) = patterns
+        .as_array()
+        .or_else(|| patterns["packages"].as_array())
+    else {
+        return false;
+    };
+    let mut included = false;
+    for raw in patterns.iter().filter_map(Value::as_str) {
+        let pattern = raw
+            .trim_start_matches('!')
+            .trim_start_matches("./")
+            .trim_end_matches('/');
+        let regex = regex::escape(pattern)
+            .replace(r"\*\*", ".*")
+            .replace(r"\*", "[^/]*");
+        if regex::Regex::new(&format!("^{regex}$")).is_ok_and(|r| r.is_match(path)) {
+            included = !raw.starts_with('!');
+        }
+    }
+    included
 }
 
 fn package_manager(project: &Value) -> Option<(&str, &str)> {

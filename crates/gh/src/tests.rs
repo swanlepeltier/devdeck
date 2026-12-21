@@ -47,6 +47,85 @@ fn mocked_gh_repos_output_has_only_validated_slugs() {
 }
 
 #[test]
+fn review_compares_only_the_exact_pr_commit_ids() {
+    let base = "b".repeat(40);
+    let sha = "a".repeat(40);
+    let patch = "diff --git a/file b/file\n--- a/file\n+++ b/file\n@@ -1 +1 @@\n-old\n+new\n";
+    let mut calls = 0;
+    let result = review_with("owner/repo", 2, &sha, |command, _| {
+        let args: Vec<_> = command.get_args().collect();
+        calls += 1;
+        if calls == 1 {
+            assert_eq!(args, ["api", "--hostname", "github.com", "repos/owner/repo/pulls/2", "--jq", "{baseRefOid:.base.sha,headRefOid:.head.sha,url:.html_url}"]);
+            return Ok(json!({"baseRefOid": base, "headRefOid": sha, "url": "https://github.com/owner/repo/pull/2"}).to_string().into_bytes());
+        }
+        assert_eq!(args, ["api", "--hostname", "github.com", "--method", "GET", "-H", "Accept: application/vnd.github.diff", &format!("repos/owner/repo/compare/{base}...{sha}")]);
+        Ok(patch.as_bytes().to_vec())
+    }).unwrap();
+    assert_eq!(calls, 2);
+    assert_eq!(result.base, base);
+    assert_eq!(result.sha, sha);
+    assert_eq!(result.patch, patch);
+}
+
+#[test]
+fn review_never_compares_unvalidated_pr_commit_ids() {
+    let base = "b".repeat(40);
+    let sha = "a".repeat(40);
+    for (n, requested) in [(0, sha.as_str()), (2, &sha[..7]), (2, &"!".repeat(40))] {
+        assert!(
+            review_with("owner/repo", n, requested, |_, _| panic!(
+                "unexpected request"
+            ))
+            .is_err()
+        );
+    }
+    for metadata in [
+        json!({"baseRefOid": base, "headRefOid": "c".repeat(40), "url": "https://github.com/owner/repo/pull/2"}),
+        json!({"baseRefOid": "main", "headRefOid": sha, "url": "https://github.com/owner/repo/pull/2"}),
+        json!({"headRefOid": sha, "url": "https://github.com/owner/repo/pull/2"}),
+        json!({"baseRefOid": base, "headRefOid": sha, "url": "https://github.com/other/repo/pull/2"}),
+    ] {
+        let mut calls = 0;
+        assert!(
+            review_with("owner/repo", 2, &sha, |_, _| {
+                calls += 1;
+                Ok(metadata.to_string().into_bytes())
+            })
+            .is_err()
+        );
+        assert_eq!(calls, 1);
+    }
+}
+
+#[test]
+fn review_rejects_invalid_compare_output() {
+    let sha = "a".repeat(40);
+    let meta = json!({"baseRefOid": "b".repeat(40), "headRefOid": sha, "url": "https://github.com/owner/repo/pull/2"}).to_string().into_bytes();
+    for patch in [
+        b"".as_slice(),
+        b"\n\t",
+        b"{}",
+        b"diff --git a/file b/file\n",
+        b"\xff",
+    ] {
+        let mut calls = 0;
+        assert!(
+            review_with("owner/repo", 2, &sha, |_, _| {
+                calls += 1;
+                Ok(if calls == 1 {
+                    meta.clone()
+                } else {
+                    patch.to_vec()
+                })
+            })
+            .is_err()
+        );
+        assert_eq!(calls, 2);
+    }
+}
+
+#[test]
 fn mocked_merge_only_requests_immediate_merge_at_exact_sha() {
     let oid = "a".repeat(40);
     let result = merge_with("owner/repo", 2, &oid, "squash", |command, _| {

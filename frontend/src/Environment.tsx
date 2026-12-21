@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { useState, useEffect, useRef } from "react";
+import {
+  useState,
+  useEffect,
+  useRef,
+  useCallback,
+  useLayoutEffect,
+} from "react";
 import { Eye, EyeOff, Pencil, Plus, Check, X } from "lucide-react";
 import { api, report, type Project } from "./api";
 type Meta = {
@@ -15,10 +21,20 @@ function Editor({ project, file }: { project: string; file: string }) {
     [revision, refresh] = useState(0),
     [error, fail] = useState("");
   const serial = useRef(0);
-  function mask() {
+  const mask = useCallback(() => {
     serial.current++;
     revealed(undefined);
-  }
+  }, []);
+  useLayoutEffect(() => {
+    // Invalidate pending reveals even when no value is visible yet.
+    window.addEventListener("blur", mask);
+    document.addEventListener("visibilitychange", mask);
+    return () => {
+      serial.current++;
+      window.removeEventListener("blur", mask);
+      document.removeEventListener("visibilitychange", mask);
+    };
+  }, [mask]);
   useEffect(() => {
     let cancel = false;
     api<Meta>("keys", { key: project, env: file })
@@ -36,14 +52,8 @@ function Editor({ project, file }: { project: string; file: string }) {
   useEffect(() => {
     if (!visible) return;
     const timer = setTimeout(mask, 15000);
-    window.addEventListener("blur", mask);
-    document.addEventListener("visibilitychange", mask);
-    return () => {
-      clearTimeout(timer);
-      window.removeEventListener("blur", mask);
-      document.removeEventListener("visibilitychange", mask);
-    };
-  }, [visible]);
+    return () => clearTimeout(timer);
+  }, [mask, visible]);
   async function reveal(name: string) {
     mask();
     if (visible?.name === name) return;
@@ -54,7 +64,7 @@ function Editor({ project, file }: { project: string; file: string }) {
         env: file,
         variable: name,
       });
-      if (serial.current === seq && !document.hidden)
+      if (serial.current === seq && !document.hidden && document.hasFocus())
         revealed({ name, value: result.value });
     } catch (e) {
       report(e);

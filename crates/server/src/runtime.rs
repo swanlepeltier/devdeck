@@ -3,7 +3,7 @@ use super::*;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use workspace::digest;
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Default, Clone, Serialize, Deserialize)]
 #[serde(default)]
 struct Registry {
     trees: BTreeMap<String, Value>,
@@ -50,7 +50,7 @@ fn oid(path: &Path) -> Result<String> {
     ensure!(out.status.success(), "Commit required to run commands");
     Ok(String::from_utf8(out.stdout)?.trim().to_owned())
 }
-fn manifest(root: &Path) -> Result<(Value, String)> {
+fn manifest(root: &Path) -> Result<(Value, String, String)> {
     let file = root.join(".devdeck.yml");
     let meta = file
         .symlink_metadata()
@@ -63,7 +63,8 @@ fn manifest(root: &Path) -> Result<(Value, String)> {
     let data = devdeck_core::inspect(root)?;
     ensure!(bytes == fs::read(file)?, "Manifest changed during review");
     let revision = oid(root)?;
-    Ok((data, digest([bytes, revision.into_bytes()].concat())))
+    let fingerprint = digest([bytes.as_slice(), revision.as_bytes()].concat());
+    Ok((data, fingerprint, revision))
 }
 fn running(manager: &devdeck_runner::Manager) -> BTreeSet<u64> {
     manager
@@ -113,10 +114,17 @@ pub fn dispatch(s: &StateData, op: &str, v: &Value) -> Result<Value> {
             pr.is_none() || !env::var("DEVDECK_OFFLINE").is_ok_and(|s| s == "1"),
             "Offline mode is enabled"
         );
-        let sha = devdeck_git::prepare(&root, &dest, branch, pr, v["sha"].as_str())?;
+        let expected = field(v, "sha").context("Review this revision before testing")?;
+        let sha = devdeck_git::prepare(&root, &dest, branch, pr, Some(expected))?;
         let tree = json!({"id":id,"key":key,"path":dest,"branch":branch,"number":pr,"sha":sha});
-        reg.trees.insert(id, tree.clone());
-        save(s, &reg)?;
+        reg.trees.insert(id.clone(), tree.clone());
+        if let Err(error) = save(s, &reg) {
+            devdeck_git::cleanup(&root, &dest).context(
+                "Registry save failed and cleanup was refused. Inspect Worktrees before retrying.",
+            )?;
+            reg.trees.remove(&id);
+            return Err(error.context("Registry save failed. New worktree removed."));
+        }
         return Ok(tree);
     }
     let tree = v["tree"].as_str().unwrap_or("");
@@ -144,7 +152,7 @@ pub fn dispatch(s: &StateData, op: &str, v: &Value) -> Result<Value> {
         );
     }
     ensure!(matches!(op, "plan" | "start"), "Invalid process action");
-    let (data, hash) = manifest(&path)?;
+    let (data, hash, revision) = manifest(&path)?;
     let sub = v["sub"].as_str().unwrap_or("");
     let target = if sub.is_empty() {
         &data
@@ -180,7 +188,7 @@ pub fn dispatch(s: &StateData, op: &str, v: &Value) -> Result<Value> {
         && workspace::status(&path)["dirty"] == false;
     if op == "plan" {
         return Ok(
-            json!({"exec":exec,"cwd":dir,"fingerprint":fingerprint,"trusted":trusted,"commands":target["commands"],"env":env_path}),
+            json!({"exec":exec,"cwd":dir,"revision":revision,"fingerprint":fingerprint,"trusted":trusted,"commands":target["commands"],"env":env_path}),
         );
     }
     ensure!(
@@ -194,6 +202,7 @@ pub fn dispatch(s: &StateData, op: &str, v: &Value) -> Result<Value> {
         BTreeMap::new()
     };
     let label = format!("{} / {name}", field(target, "name")?);
+    let previous = reg.clone();
     let id = rt.manager.start(&label, &dir, exec, vars)?;
     if tree.is_empty() && v["remember"] == true {
         reg.trusted.insert(key.into(), hash);
@@ -205,6 +214,15 @@ pub fn dispatch(s: &StateData, op: &str, v: &Value) -> Result<Value> {
             .insert(format!("{key}:{n}"), field(&meta, "sha")?.to_string());
     }
     reg.jobs.insert(id, tree.into());
-    save(s, &reg)?;
+    if let Err(error) = save(s, &reg) {
+        // Never discard the live association, even if both persistence and stop fail.
+        // Cleanup consults the manager's running set before removing a tree.
+        reg.trusted = previous.trusted;
+        reg.tested = previous.tested;
+        rt.manager
+            .stop(id)
+            .context("Registry write failed. Check Processes before retrying.")?;
+        return Err(error.context("Registry write failed. The command started and was stopped; check for side effects before retrying."));
+    }
     Ok(json!({"id":id}))
 }

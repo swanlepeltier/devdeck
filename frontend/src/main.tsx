@@ -374,19 +374,26 @@ function App() {
                   refresh();
                 }}
               >
-                <button disabled={r.busy} onClick={() => r.prepare(target)}>
-                  <Play />
-                  Test locally
-                </button>
-                {target.pr &&
-                  r.tested[target.p.key + ":" + target.pr.number] && (
-                    <span className="amber">
-                      {r.tested[target.p.key + ":" + target.pr.number] ===
-                      target.pr.sha
-                        ? "Launched this revision"
-                        : "Changed since last launch"}
-                    </span>
-                  )}
+                {(sha: string) => (
+                  <>
+                    <button
+                      disabled={r.busy}
+                      onClick={() => r.prepare(target, sha)}
+                    >
+                      <Play />
+                      Test locally
+                    </button>
+                    {target.pr &&
+                      r.tested[target.p.key + ":" + target.pr.number] && (
+                        <span className="amber">
+                          {r.tested[target.p.key + ":" + target.pr.number] ===
+                          target.pr.sha
+                            ? "Launched this revision"
+                            : "Changed since last launch"}
+                        </span>
+                      )}
+                  </>
+                )}
               </Review>
             )}
             {["Project map", "Overview"].includes(view) && (

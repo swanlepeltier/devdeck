@@ -75,6 +75,88 @@ fn diff_never_returns_environment_contents() {
 }
 
 #[test]
+fn worktree_and_job_fail_closed_on_bad_registry() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("repo");
+    fs::create_dir(&root).unwrap();
+    fs::write(
+        root.join(".devdeck.yml"),
+        "version: 1\nid: test\nname: Test\ncommands:\n  run:\n    exec: sleep 10\n",
+    )
+    .unwrap();
+    for args in [
+        vec!["init", "-q", "-b", "feature"],
+        vec!["add", "."],
+        vec![
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=t@example.invalid",
+            "commit",
+            "-qm",
+            "initial",
+        ],
+    ] {
+        assert!(
+            std::process::Command::new("git")
+                .current_dir(&root)
+                .args(args)
+                .status()
+                .unwrap()
+                .success()
+        );
+    }
+    let state = StateData::new(tmp.path().into(), 7340, "test".into()).unwrap();
+    state.ws.lock().unwrap().roots = vec![root.clone()];
+    let projects = state.action("scan", json!({})).unwrap();
+    let p = &projects["projects"][0];
+    let key = &p["key"];
+    let prepare = json!({"key":key,"branch":"feature","sha":p["git"]["sha"]});
+    assert!(
+        state
+            .action("prepare", json!({"key":key,"branch":"feature"}))
+            .is_err()
+    );
+    assert!(
+        state
+            .action(
+                "prepare",
+                json!({"key":key,"branch":"feature","sha":"1".repeat(40)})
+            )
+            .is_err()
+    );
+    fs::create_dir(tmp.path().join("runtime.json")).unwrap();
+    assert!(state.action("prepare", prepare).is_err());
+    assert_eq!(
+        fs::read_dir(tmp.path().join("worktrees")).unwrap().count(),
+        0
+    );
+    let plan = state
+        .action("plan", json!({"key":key,"name":"run"}))
+        .unwrap();
+    let req = json!({"key":key,"name":"run","fingerprint":plan["fingerprint"],"approved":true,"remember":true});
+    assert!(state.action("start", req.clone()).is_err());
+    assert_eq!(state.action("plan", req.clone()).unwrap()["trusted"], false);
+    let registry = state.action("runtime", json!({})).unwrap();
+    assert_eq!(registry["trees"], json!({}));
+    assert!(
+        !registry["jobs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|j| j["running"] == true)
+    );
+    fs::remove_dir(tmp.path().join("runtime.json")).unwrap();
+    state.action("start", req.clone()).unwrap();
+    state.action("stopAll", json!({})).unwrap();
+    let clean = state.action("plan", req.clone()).unwrap();
+    assert_eq!(clean["trusted"], true);
+    fs::write(root.join("changed"), "untracked").unwrap();
+    let auto = json!({"key":key,"name":"run","fingerprint":clean["fingerprint"],"approved":false});
+    assert!(state.action("start", auto).is_err());
+}
+
+#[test]
 fn approval_bound_to_revision_and_command() {
     let t = tempfile::tempdir().unwrap();
     let root = t.path().join("repo");

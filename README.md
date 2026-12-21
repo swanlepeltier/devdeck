@@ -85,6 +85,8 @@ commands:
 
 Use stable unique IDs in links. Each subproject has a `path` relative to the repository, a local `id`, and its own commands. A command's `cwd` is relative to the project or subproject; environment IDs always refer to root declarations. `stack` names supplement automatic detection; do not write versions there. The scanner reads dependency metadata without installing dependencies. A requirement is not evidence of an installed version. Click a node, select the environment and launch `run` or another command. There is no launch on scan. A repository must have a commit before running.
 
+The environment editor reads values literally, without shell interpolation. Do not source edited files as shell scripts. An absent declared file can be created by adding the first key if its directory exists and Git already ignores the file.
+
 ## Review workflow
 
 GitHub.com discovery is capped at 1,000 repositories and 100 open PRs per project. Bots and branches starting with `codex/`, `claude/`, `copilot/`, `agent/` or `hermes/` receive the agent marker. Override the comma-separated list with `DEVDECK_AGENT_PREFIXES`. The file viewer hides diff sections whose filenames contain `.env`. Do not put secrets in any tracked file.

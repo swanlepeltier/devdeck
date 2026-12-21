@@ -70,21 +70,14 @@ pub fn dispatch(state: &StateData, op: &str, v: &Value) -> Result<Value> {
         "prs" => gh::prs(&path),
         "branches" => git::branches(&path),
         "diff" => {
-            let diff = if let Some(branch) = v["branch"].as_str() {
-                git::diff(&path, branch)?
+            let (base, sha, patch) = if let Some(branch) = v["branch"].as_str() {
+                let review = git::review(&path, branch)?;
+                (review.base, review.sha, review.patch)
             } else {
-                let n = number()?;
-                let patch = gh::diff(&path, n)?;
-                let prs = gh::prs(&path)?;
-                ensure!(
-                    prs.as_array().is_some_and(|list| list
-                        .iter()
-                        .any(|pr| pr["number"] == n && pr["sha"] == v["sha"])),
-                    "PR changed. Refresh and review again."
-                );
-                patch
+                let review = gh::review(&path, number()?, field(v, "sha")?)?;
+                (review.base, review.sha, review.patch)
             };
-            Ok(json!(visible_diff(&diff)))
+            Ok(json!({"base":base,"sha":sha,"patch":visible_diff(&patch)}))
         }
         "merge" => {
             gh::merge(&path, number()?, field(v, "sha")?, field(v, "method")?)?;
@@ -95,5 +88,67 @@ pub fn dispatch(state: &StateData, op: &str, v: &Value) -> Result<Value> {
             Ok(json!({}))
         }
         _ => bail!("Unknown forge operation"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn branch_review_returns_commit_ids_with_the_filtered_patch() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let git = |args: &[&str]| {
+            let output = std::process::Command::new("git")
+                .current_dir(&root)
+                .args([
+                    "-c",
+                    "user.name=Test",
+                    "-c",
+                    "user.email=test@example.invalid",
+                    "-c",
+                    "commit.gpgsign=false",
+                    "-c",
+                    "core.hooksPath=/dev/null",
+                ])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{args:?}: {output:?}");
+            String::from_utf8(output.stdout)
+                .unwrap()
+                .trim_end()
+                .to_owned()
+        };
+        git(&["init", "-b", "main"]);
+        git(&["commit", "--allow-empty", "-m", "base"]);
+        let base = git(&["rev-parse", "HEAD"]);
+        git(&["switch", "-c", "topic"]);
+        fs::write(root.join(".env"), "TEST=canary\n").unwrap();
+        fs::write(root.join("file"), "visible\n").unwrap();
+        git(&["add", "-f", ".env", "file"]);
+        git(&["commit", "-m", "topic"]);
+        let sha = git(&["rev-parse", "HEAD"]);
+        git(&["switch", "main"]);
+
+        let state = StateData::new(root.clone(), 7340, "test".into()).unwrap();
+        let projects = {
+            let mut workspace = state.ws.lock().unwrap();
+            workspace.roots = vec![root];
+            workspace.scan()
+        };
+        let response = dispatch(
+            &state,
+            "diff",
+            &json!({"key": projects[0]["key"], "branch": "topic"}),
+        )
+        .unwrap();
+        assert_eq!(response["base"], base);
+        assert_eq!(response["sha"], sha);
+        let patch = response["patch"].as_str().unwrap();
+        assert!(patch.contains("+visible"));
+        assert!(patch.contains("[environment file hidden]"));
+        assert!(!patch.contains("canary"));
     }
 }

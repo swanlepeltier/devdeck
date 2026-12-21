@@ -23,11 +23,18 @@ import {
 import { type Layout, type Project, type Part } from "./api";
 import "@xyflow/react/dist/style.css";
 type Card = Node<
-  { p: Project; part?: Part; count?: number; active: boolean; group?: string },
+  {
+    p: Project;
+    part?: Part;
+    count?: number;
+    active: boolean;
+    group?: string;
+    ambiguous: string[];
+  },
   "project"
 >;
 function ProjectNode({
-  data: { p, part, count, active, group },
+  data: { p, part, count, active, group, ambiguous },
 }: NodeProps<Card>) {
   const item = part || p;
   return (
@@ -56,6 +63,16 @@ function ProjectNode({
       </div>
       {group && <span className="groupname">{group}</span>}
       <p>{part ? part.path : p.issue || p.description || p.path}</p>
+      {ambiguous.length > 0 && (
+        <p
+          className="amber"
+          role="status"
+          style={{ whiteSpace: "normal", overflowWrap: "anywhere" }}
+        >
+          Ambiguous link {ambiguous.length === 1 ? "target" : "targets"}:{" "}
+          {ambiguous.join(", ")}
+        </p>
+      )}
       <div className="chips">
         {item.stack.slice(0, 3).map((t) => (
           <span key={t}>{t}</span>
@@ -97,7 +114,12 @@ export function MapView({
   const [initial, edges] = useMemo(() => {
     const nodes: Card[] = [],
       edges: Edge[] = [];
-    const ids = new Map<string, string>();
+    // Null marks an ID shared by multiple checkouts.
+    const ids = new Map<string, string | null>();
+    const index = (id: string, key: string) => {
+      const previous = ids.get(id);
+      ids.set(id, previous === undefined || previous === key ? key : null);
+    };
     let row = 0;
     const add = (source: string, target: string, label?: string) =>
       edges.push({
@@ -111,20 +133,36 @@ export function MapView({
         labelBgStyle: { fill: "#20242c" },
       });
     items.forEach((p) => {
-      if (p.id) ids.set(p.id, p.key);
+      if (!p.id) return;
+      index(p.id, p.key);
       p.subprojects.forEach((s) =>
-        ids.set(p.id + "/" + s.id, p.key + "/" + s.id),
+        index(p.id + "/" + s.id, p.key + "/" + s.id),
       );
     });
     items.forEach((p) => {
       if (p.subprojects.length) row = Math.ceil(row / 3) * 3;
       const parts = [undefined, ...p.subprojects];
+      const siblings = new Map(
+        p.subprojects.map((s) => [s.id, p.key + "/" + s.id]),
+      );
+      const prefix = p.id ? p.id + "/" : undefined;
       parts.forEach((part, j) => {
         const id = p.key + (part ? "/" + part.id : "");
         const position = layout.positions[id] || {
           x: ((row % 3) + j) * 365,
           y: Math.floor(row / 3) * 255,
         };
+        const ambiguous = new Set<string>();
+        if (part) add(p.key, id);
+        for (const { project, label } of (part || p).links || []) {
+          const target =
+            prefix && project.startsWith(prefix)
+              ? siblings.get(project.slice(prefix.length))
+              : (siblings.get(project) ??
+                (project === p.id ? p.key : ids.get(project)));
+          if (target === null) ambiguous.add(project);
+          else if (target) add(id, target, label);
+        }
         nodes.push({
           type: "project",
           id,
@@ -135,13 +173,9 @@ export function MapView({
             count: counts[p.key],
             active: selected === p.key,
             group: layout.groups[p.key],
+            ambiguous: [...ambiguous],
           },
         });
-        if (part) add(p.key, id);
-        for (const l of (part || p).links || []) {
-          const target = ids.get(p.id + "/" + l.project) ?? ids.get(l.project);
-          if (target) add(id, target, l.label);
-        }
       });
       row += p.subprojects.length ? 3 : 1;
     });

@@ -40,10 +40,12 @@ fn repo() -> tempfile::TempDir {
 fn branch_diff_uses_merge_base_and_excludes_uncommitted_changes() {
     let dir = repo();
     let root = dir.path();
+    let base = git(root, &["rev-parse", "HEAD"]);
     git(root, &["switch", "-c", "feature/topic"]);
     fs::write(root.join("feature"), "feature change\n").unwrap();
     git(root, &["add", "."]);
     git(root, &["commit", "-m", "feature"]);
+    let sha = git(root, &["rev-parse", "HEAD"]);
     git(root, &["switch", "main"]);
     fs::write(root.join("main"), "main only\n").unwrap();
     git(root, &["add", "."]);
@@ -53,7 +55,11 @@ fn branch_diff_uses_merge_base_and_excludes_uncommitted_changes() {
         branches(root).unwrap(),
         serde_json::json!(["feature/topic", "main"])
     );
-    let patch = diff(root, "feature/topic").unwrap();
+    let review = review(root, "feature/topic").unwrap();
+    git(root, &["branch", "-f", "feature/topic", "HEAD"]);
+    assert_eq!(review.base, base);
+    assert_eq!(review.sha, sha);
+    let patch = review.patch;
     assert!(patch.contains("+feature change"));
     assert!(!patch.contains("main only"));
     assert!(!patch.contains("local change"));

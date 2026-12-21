@@ -23,23 +23,32 @@ fn rejects_traversal_symlinks_and_non_regular_files() {
     let private = outside.path().join(".env");
     fs::write(&private, "KEY=private\n").unwrap();
     symlink(&private, root.path().join(".env")).unwrap();
+    symlink(
+        outside.path().join(".env.missing"),
+        root.path().join(".env.dangling"),
+    )
+    .unwrap();
     symlink(outside.path(), root.path().join("linked")).unwrap();
     fs::create_dir(root.path().join(".env.directory")).unwrap();
     for path in [
         ".env",
+        ".env.dangling",
         "linked/.env",
+        "linked/.env.missing",
         "linked/../.env",
         "../.env",
         "/.env",
         ".env.directory",
         "config",
     ] {
+        assert!(keys(root.path(), path).is_err(), "listed {path}");
         assert!(load(root.path(), path).is_err(), "accepted {path}");
         assert!(
             set(root.path(), path, "KEY", "replacement").is_err(),
             "wrote {path}"
         );
     }
+    assert!(keys(&root.path().join("linked"), ".env.missing").is_err());
     assert!(load(&root.path().join("linked"), ".env").is_err());
     assert_eq!(fs::read_to_string(private).unwrap(), "KEY=private\n");
 }
@@ -103,29 +112,53 @@ fn parse_and_lookup_errors_never_include_file_contents() {
     );
 }
 
+fn git(root: &Path, args: &[&str]) {
+    assert!(
+        Command::new("git")
+            .current_dir(root)
+            .args(args)
+            .status()
+            .unwrap()
+            .success()
+    );
+}
+
+#[test]
+fn creates_ignored_file_after_listing_its_absent_target() {
+    let root = tempfile::tempdir().unwrap();
+    let file = ".env.local";
+    git(root.path(), &["init", "-q"]);
+    fs::write(root.path().join(".gitignore"), ".env.local\n").unwrap();
+
+    assert_eq!(
+        keys(root.path(), file).unwrap(),
+        serde_json::json!({"keys":[], "ignored":true, "tracked":false})
+    );
+    assert!(!root.path().join(file).exists());
+    assert!(load(root.path(), file).is_err());
+    assert!(reveal(root.path(), file, "CREATED").is_err());
+
+    set(root.path(), file, "CREATED", "value").unwrap();
+    assert_eq!(
+        keys(root.path(), file).unwrap(),
+        serde_json::json!({"keys":["CREATED"], "ignored":true, "tracked":false})
+    );
+    assert_eq!(reveal(root.path(), file, "CREATED").unwrap(), "value");
+}
+
 #[test]
 fn reports_git_flags_without_returning_values() {
     let root = tempfile::tempdir().unwrap();
     let write = |name, contents| fs::write(root.path().join(name), contents).unwrap();
-    let git = |args: &[&str]| {
-        assert!(
-            std::process::Command::new("git")
-                .current_dir(root.path())
-                .args(args)
-                .status()
-                .unwrap()
-                .success()
-        );
-    };
     write(".env", "Z=private\nA=other\n");
     assert_eq!(
         keys(root.path(), ".env").unwrap(),
         serde_json::json!({"keys":["A", "Z"], "ignored":false, "tracked":false})
     );
-    git(&["init", "-q"]);
+    git(root.path(), &["init", "-q"]);
     write(".gitignore", ".env\n.env.*\n");
     write(".env.tracked", "A=private\n");
-    git(&["add", "-f", "--", ".env.tracked"]);
+    git(root.path(), &["add", "-f", "--", ".env.tracked"]);
     assert_eq!(
         keys(root.path(), ".env").unwrap(),
         serde_json::json!({"keys":["A", "Z"], "ignored":true, "tracked":false})
@@ -133,5 +166,10 @@ fn reports_git_flags_without_returning_values() {
     assert_eq!(
         keys(root.path(), ".env.tracked").unwrap(),
         serde_json::json!({"keys":["A"], "ignored":true, "tracked":true})
+    );
+    fs::remove_file(root.path().join(".env.tracked")).unwrap();
+    assert_eq!(
+        keys(root.path(), ".env.tracked").unwrap(),
+        serde_json::json!({"keys":[], "ignored":true, "tracked":true})
     );
 }

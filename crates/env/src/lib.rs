@@ -37,7 +37,7 @@ struct Keys<'a> {
 
 pub fn keys(root: &Path, relative: &str) -> Result<Value> {
     let target = Target::open(root, relative)?;
-    let (text, _) = target.read()?.context("environment file does not exist")?;
+    let text = target.read()?.map(|(text, _)| text).unwrap_or_default();
     let entries = syntax::parse(&text)?;
     let (ignored, tracked) = git_flags(&target.root, relative)?;
     Ok(serde_json::to_value(Keys {

@@ -307,6 +307,118 @@ fn subproject_uses_root_env_and_its_own_working_directory_and_stack() {
 }
 
 #[test]
+fn npm_subprojects_only_inherit_versions_the_root_lock_applies_to() {
+    for (case, workspaces, entries, expected) in [
+        ("independent", json!(null), json!({}), "React 18"),
+        (
+            "excluded despite stale lockfile",
+            json!(["apps/*", "!apps/web"]),
+            json!({"":{"workspaces":["apps/*"]},"apps/web":{},"apps/web/node_modules/react":{"version":"19.0.0"}}),
+            "React 18",
+        ),
+        (
+            "different workspace path",
+            json!(["services/*"]),
+            json!({}),
+            "React 18",
+        ),
+        ("nonmatching depth", json!(["*"]), json!({}), "React 18"),
+        (
+            "excluded workspace",
+            json!(["apps/*", "!apps/web"]),
+            json!({}),
+            "React 18",
+        ),
+        (
+            "lock importer",
+            json!(null),
+            json!({"apps/web": {"dependencies": {"react": "^18"}}}),
+            "React 18.3.1",
+        ),
+        (
+            "explicit path",
+            json!(["./apps/web/"]),
+            json!({}),
+            "React 18.3.1",
+        ),
+        (
+            "workspace glob",
+            json!(["apps/*"]),
+            json!({}),
+            "React 18.3.1",
+        ),
+        (
+            "scoped dependency",
+            json!(null),
+            json!({"apps/web/node_modules/react": {"version": "18.2.0"}}),
+            "React 18.2",
+        ),
+        (
+            "unrelated scoped dependency",
+            json!(null),
+            json!({"apps/web/node_modules/vite": {"version": "6.0.0"}}),
+            "React 18",
+        ),
+        (
+            "ancestor scoped dependency",
+            json!(null),
+            json!({"apps/node_modules/react": {"version": "18.2.0"}}),
+            "React 18",
+        ),
+        (
+            "lock workspace metadata",
+            json!(null),
+            json!({"": {"workspaces": ["apps/**"]}}),
+            "React 18.3.1",
+        ),
+    ] {
+        let root = tempdir().unwrap();
+        let child = root.path().join("apps/web");
+        fs::create_dir_all(&child).unwrap();
+        let hoisted = if expected == "React 18.3.1" {
+            "18.3.1"
+        } else {
+            "19.2.0"
+        };
+        let mut packages = entries.as_object().unwrap().clone();
+        packages.insert("node_modules/react".into(), json!({"version": hoisted}));
+        let mut package = json!({"dependencies": {"react": hoisted}});
+        if !workspaces.is_null() {
+            package["workspaces"] = workspaces;
+        }
+        fs::write(root.path().join("package.json"), package.to_string()).unwrap();
+        fs::write(
+            root.path().join("package-lock.json"),
+            json!({"packages": packages}).to_string(),
+        )
+        .unwrap();
+        fs::write(
+            child.join("package.json"),
+            r#"{"dependencies":{"react":"^18"}}"#,
+        )
+        .unwrap();
+        fs::write(
+            root.path().join(".devdeck.yml"),
+            format!("{HEADER}subprojects: [{{id: web, name: Web, path: apps/web}}]\n"),
+        )
+        .unwrap();
+
+        let snapshot = inspect(root.path()).unwrap();
+        let stack = snapshot["subprojects"][0]["stack"].as_array().unwrap();
+        assert_eq!(
+            stack
+                .iter()
+                .find(|tag| tag.as_str().unwrap().starts_with("React ")),
+            Some(&json!(expected)),
+            "{case}: {stack:?}"
+        );
+        if case == "independent" {
+            assert!(!stack.contains(&json!("npm")), "{case}: {stack:?}");
+        }
+    }
+}
+
+#[test]
 fn rejects_symlinked_paths_and_excludes_linked_metadata() {
     use std::os::unix::fs::symlink;
 

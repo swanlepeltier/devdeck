@@ -176,12 +176,101 @@ pub fn prs(root: &Path) -> Result<Value> {
     )
 }
 
-pub fn diff(root: &Path, n: u64) -> Result<String> {
+pub struct Review {
+    pub base: String,
+    pub sha: String,
+    pub patch: String,
+}
+
+pub fn review(root: &Path, n: u64, sha: &str) -> Result<Review> {
+    review_with(&origin_slug(root)?, n, sha, run_gh)
+}
+
+fn review_with(
+    slug: &str,
+    n: u64,
+    sha: &str,
+    mut run: impl FnMut(Command, &str) -> Result<Vec<u8>>,
+) -> Result<Review> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Tips {
+        base_ref_oid: String,
+        head_ref_oid: String,
+        url: String,
+    }
+
+    ensure!(valid_oid(sha), "expected a full GitHub commit object ID");
     let mut command = gh_command("");
-    pr_args(&mut command, "diff", &origin_slug(root)?, n)?;
-    command.arg("--color=never");
-    let output = run_gh(command, "diff GitHub pull request")?;
-    Ok(String::from_utf8_lossy(&output).into_owned())
+    ensure!(n > 0, "invalid pull request number");
+    // Older gh builds cannot expose baseRefOid through pr view --json.
+    command.args([
+        "api",
+        "--hostname",
+        "github.com",
+        &format!("repos/{slug}/pulls/{n}"),
+        "--jq",
+        "{baseRefOid:.base.sha,headRefOid:.head.sha,url:.html_url}",
+    ]);
+    let output = run(command, "read GitHub pull request commits")?;
+    let tips: Tips = serde_json::from_slice(&output)
+        .map_err(|_| anyhow::anyhow!("invalid GitHub pull request response"))?;
+    ensure!(
+        valid_oid(&tips.base_ref_oid)
+            && valid_oid(&tips.head_ref_oid)
+            && tips
+                .url
+                .eq_ignore_ascii_case(&format!("https://github.com/{slug}/pull/{n}")),
+        "invalid GitHub pull request response"
+    );
+    ensure!(
+        tips.head_ref_oid == sha,
+        "PR changed. Refresh and review again."
+    );
+
+    // Compare fixed commits. A diff fetched by PR number can race a ref update.
+    let base = tips.base_ref_oid;
+    let mut command = gh_command("");
+    command.args([
+        "api",
+        "--hostname",
+        "github.com",
+        "--method",
+        "GET",
+        "-H",
+        "Accept: application/vnd.github.diff",
+        &format!("repos/{slug}/compare/{base}...{sha}"),
+    ]);
+    let patch = String::from_utf8(run(command, "compare GitHub commits")?)
+        .context("invalid GitHub compare response encoding")?;
+    // Check the response framing, not whether GitHub included every change.
+    let mut lines = patch.lines();
+    ensure!(
+        !patch.contains('\0')
+            && patch.ends_with('\n')
+            && lines
+                .next()
+                .and_then(|line| line.strip_prefix("diff --git "))
+                .is_some_and(|paths| !paths.trim().is_empty())
+            && lines.next().is_some_and(|line| [
+                "index ",
+                "old mode ",
+                "new file mode ",
+                "deleted file mode ",
+                "similarity index ",
+                "dissimilarity index ",
+                "Binary files ",
+                "--- "
+            ]
+            .iter()
+            .any(|prefix| line.starts_with(prefix))),
+        "invalid or empty GitHub compare patch"
+    );
+    Ok(Review {
+        base,
+        sha: tips.head_ref_oid,
+        patch,
+    })
 }
 
 pub fn merge(root: &Path, n: u64, sha: &str, method: &str) -> Result<()> {

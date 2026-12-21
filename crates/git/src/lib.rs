@@ -40,7 +40,11 @@ fn resolve(root: &Path, revision: &str) -> Result<String> {
         ],
         "resolve commit",
     )?;
-    let oid = std::str::from_utf8(&oid)
+    output_oid(&oid)
+}
+
+fn output_oid(output: &[u8]) -> Result<String> {
+    let oid = std::str::from_utf8(output)
         .context("invalid commit object ID")?
         .trim_end_matches('\n');
     Ok(parse_oid(oid)?.to_owned())
@@ -76,8 +80,24 @@ pub fn branches(root: &Path) -> Result<Value> {
 }
 
 pub fn diff(root: &Path, branch: &str) -> Result<String> {
-    let base = resolve(root, "HEAD")?;
-    let target = resolve(root, &branch_ref(root, branch)?)?;
+    Ok(review(root, branch)?.patch)
+}
+
+pub struct Review {
+    pub base: String,
+    pub sha: String,
+    pub patch: String,
+}
+
+pub fn review(root: &Path, branch: &str) -> Result<Review> {
+    let head = resolve(root, "HEAD")?;
+    let sha = resolve(root, &branch_ref(root, branch)?)?;
+    // Report the actual left side of the branch patch, not the current HEAD.
+    let base = output_oid(&git(
+        root,
+        ["merge-base", &head, &sha],
+        "find branch merge base",
+    )?)?;
     let output = git(
         root,
         [
@@ -88,12 +108,14 @@ pub fn diff(root: &Path, branch: &str) -> Result<String> {
             "--patch",
             "--submodule=short",
             "--unified=3",
-            &format!("{base}...{target}"),
+            &base,
+            &sha,
             "--",
         ],
         "diff branch",
     )?;
-    Ok(String::from_utf8_lossy(&output).into_owned())
+    let patch = String::from_utf8(output).context("invalid branch patch encoding")?;
+    Ok(Review { base, sha, patch })
 }
 
 #[cfg(test)]

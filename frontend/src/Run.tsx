@@ -37,6 +37,7 @@ type Job = {
   exit?: number;
 };
 type Plan = {
+  revision: string;
   fingerprint: string;
   trusted: boolean;
   exec: string;
@@ -100,22 +101,32 @@ export function useRunner(active: boolean) {
       ws.current?.close();
     };
   }, [active]);
-  async function start(request: Launch, plan: Plan, remember = false) {
+  async function start(
+    request: Launch,
+    plan: Plan,
+    mode: "auto" | "once" | "remember",
+  ) {
     setBusy(true);
+    ask(undefined);
     try {
       const { id } = await api<{ id: number }>("start", {
         ...request,
         fingerprint: plan.fingerprint,
-        approved: true,
-        remember,
+        approved: mode !== "auto",
+        remember: mode === "remember",
       });
       launches.current.set(id, request);
       select(id);
       await update();
     } catch (e) {
-      report(e);
+      if (
+        mode === "auto" &&
+        e instanceof Error &&
+        e.message.startsWith("Approval required")
+      ) {
+        ask({ request, plan: await api<Plan>("plan", request) });
+      } else report(e);
     } finally {
-      ask(undefined);
       setBusy(false);
     }
   }
@@ -123,19 +134,19 @@ export function useRunner(active: boolean) {
     try {
       const plan = await api<Plan>("plan", request);
       if (plan.trusted && !request.tree && !request.env)
-        await start(request, plan);
+        await start(request, plan, "auto");
       else ask({ request, plan });
     } catch (e) {
       report(e);
     }
   }
-  async function prepare({ p, pr, branch }: Target) {
+  async function prepare({ p, pr, branch }: Target, sha: string) {
     setBusy(true);
     try {
       const tree = await api<Tree>("prepare", {
         key: p.key,
         number: pr?.number,
-        sha: pr?.sha,
+        sha,
         branch,
       });
       await update();
@@ -191,6 +202,9 @@ export function Approval({ r }: { r: Controller }) {
         the scripts and dependencies first.
       </p>
       <code>{plan.cwd}</code>
+      <p>
+        Revision <code>{plan.revision}</code>
+      </p>
       <pre className="command">{plan.exec}</pre>
       <p>Environment: {plan.env || "No injected file"}</p>
       <details>
@@ -204,12 +218,15 @@ export function Approval({ r }: { r: Controller }) {
       <button
         disabled={r.busy}
         className="primary"
-        onClick={() => r.start(request, plan)}
+        onClick={() => r.start(request, plan, "once")}
       >
         Run once
       </button>
       {!request.tree && (
-        <button disabled={r.busy} onClick={() => r.start(request, plan, true)}>
+        <button
+          disabled={r.busy}
+          onClick={() => r.start(request, plan, "remember")}
+        >
           Trust this manifest and revision
         </button>
       )}
@@ -241,7 +258,7 @@ export function Commands({
           <option value="default">Manifest environment</option>
           <option value="">No injected file</option>
           {p.env_files.map((f) => (
-            <option key={f.id} value={f.id}>
+            <option key={f.id} value={"id:" + f.id}>
               {f.label} · {f.path}
             </option>
           ))}
@@ -260,7 +277,7 @@ export function Commands({
                   key: p.key,
                   sub,
                   name,
-                  env: file === "default" ? c.env_file : file,
+                  env: file === "default" ? c.env_file : file.slice(3),
                 })
               }
             >
@@ -364,7 +381,11 @@ export function Trees({ r }: { r: Controller }) {
             </button>
             <button
               onClick={() => {
-                if (confirm("Remove this worktree and its generated files?"))
+                if (
+                  confirm(
+                    "Remove this clean worktree? Local, untracked or ignored files will block removal.",
+                  )
+                )
                   api("cleanup", { key: t.key, tree: t.id })
                     .then(r.update)
                     .catch(report);

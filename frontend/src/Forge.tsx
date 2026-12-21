@@ -234,7 +234,7 @@ export function Review({
 }: {
   target: Target;
   close: () => void;
-  children?: React.ReactNode;
+  children: (sha: string) => React.ReactNode;
 }) {
   const { p, pr, branch } = target,
     body = { key: p.key, number: pr?.number, sha: pr?.sha, branch };
@@ -242,11 +242,19 @@ export function Review({
     [busy, wait] = useState(false);
   const r = useQuery({
     queryKey: ["diff", body],
-    queryFn: () => api<string>("diff", body),
+    queryFn: async () => {
+      const review = await api<{ sha: string; base: string; patch: string }>(
+        "diff",
+        body,
+      );
+      if (!review.sha || !review.base || (pr && review.sha !== pr.sha))
+        throw Error("The revision changed. Refresh and review again.");
+      return review;
+    },
     gcTime: 0,
   });
   const diff = useMemo(() => {
-    const lines = (r.data || "").split("\n");
+    const lines = (r.data?.patch || "").split("\n");
     return {
       lines,
       files: lines.filter((l) => l.startsWith("diff --git ")),
@@ -259,6 +267,7 @@ export function Review({
   async function act(op: string) {
     if (
       !pr ||
+      (op === "merge" && (!r.isSuccess || r.data.sha !== pr.sha)) ||
       !confirm(
         `${op === "close" ? "Close" : method + " merge"} ${p.name} #${pr.number}?\n${pr.sha}\nCI: ${pr.ci} · ${pr.review} · ${pr.mergeable}`,
       )
@@ -266,7 +275,7 @@ export function Review({
       return;
     wait(true);
     try {
-      await api(op, { ...body, method });
+      await api(op, { ...body, method, sha: r.data?.sha ?? pr.sha });
       close();
     } catch (e) {
       report(e);
@@ -281,7 +290,14 @@ export function Review({
         <h2>
           {p.name} / {pr ? "#" + pr.number + " " + pr.title : branch}
         </h2>
-        {children}
+        {r.isSuccess && (
+          <>
+            <code>
+              {r.data.base.slice(0, 10)} → {r.data.sha.slice(0, 10)}
+            </code>
+            {children(r.data.sha)}
+          </>
+        )}
       </div>
       {pr && (
         <>
