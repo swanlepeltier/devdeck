@@ -116,6 +116,11 @@ impl StateData {
                 *w = next;
                 Ok(json!({}))
             }
+            "generate" => {
+                let root = w.resolve(field(&v, "key")?)?;
+                devdeck_core::generate(&root)?;
+                Ok(json!({}))
+            }
             "project" => Ok(json!({"path":w.resolve(field(&v,"key")?)?})),
             _ => bail!("Unknown operation"),
         }

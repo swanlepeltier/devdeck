@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+version: 1
+id: simple
+name: Simple project
+description: A single project with one command.
+tags: [example]
+stack: [Shell]
+links:
+  - project: monorepo
+    type: related
+    label: Monorepo example
+commands:
+  check:
+    exec: "printf '%s\\n' 'Simple example is ready.'"
+    cwd: .
+env_files: []
+subprojects: []

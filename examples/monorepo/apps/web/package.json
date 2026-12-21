@@ -1,0 +1,7 @@
+{
+  "license": "AGPL-3.0-only",
+  "name": "devdeck-example-web",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "scripts": { "check": "node --version" }
+}

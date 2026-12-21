@@ -448,6 +448,36 @@ function App() {
                   <Check />
                 </button>
               </form>
+              <p>{project.issue || project.description}</p>
+              <div className="chips">
+                {[...project.stack, ...project.tags].map((s, i) => (
+                  <span key={i}>{s}</span>
+                ))}
+              </div>
+              {!project.manifest && (
+                <button
+                  onClick={() =>
+                    api("generate", { key: id }).then(refresh).catch(report)
+                  }
+                >
+                  Generate manifest
+                </button>
+              )}
+              {project.subprojects.length > 0 && (
+                <select
+                  className="mt-3 w-full"
+                  aria-label="Subproject"
+                  value={sub}
+                  onChange={(e) => setSub(e.target.value)}
+                >
+                  <option value="">{project.name}</option>
+                  {project.subprojects.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              )}
             </aside>
           )}
         </div>

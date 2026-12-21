@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+version: 1
+id: monorepo
+name: Monorepo example
+description: Web and API projects with separate working directories.
+tags: [example, monorepo]
+stack: []
+links:
+  - project: simple
+    type: related
+commands: {}
+env_files:
+  - id: local
+    path: .env.local
+    label: Local development
+subprojects:
+  - id: web
+    name: Web
+    path: apps/web
+    stack: [Node.js]
+    commands:
+      check:
+        exec: npm run check
+        env_file: local
+    links:
+      - project: api
+        type: depends-on
+        label: Example API
+  - id: api
+    name: API
+    path: apps/api
+    stack: [Python]
+    commands:
+      check:
+        exec: python3 -B smoke.py
+        cwd: src
+    links: []

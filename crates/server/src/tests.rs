@@ -59,3 +59,10 @@ fn known_projects_only() {
     assert!(w.resolve("../../etc").is_err());
     assert_eq!(w.resolve(ps[0]["key"].as_str().unwrap()).unwrap(), root);
 }
+#[test]
+fn generate_requires_discovery() {
+    let t = tempfile::tempdir().unwrap();
+    let state = StateData::new(t.path().into(), 7340, "abc".into()).unwrap();
+    assert!(state.action("generate", json!({"key":"../"})).is_err());
+    assert!(!t.path().join(".devdeck.yml").exists());
+}

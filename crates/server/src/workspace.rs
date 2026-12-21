@@ -67,6 +67,28 @@ impl Workspace {
                     continue;
                 }
                 let mut p = json!({"name":name,"key":key,"path":path,"root":root,"stack":[],"tags":[],"links":[],"subprojects":[],"commands":{},"env_files":[]});
+                match devdeck_core::inspect(path) {
+                    Ok(Value::Object(meta)) => {
+                        for k in [
+                            "id",
+                            "name",
+                            "description",
+                            "stack",
+                            "tags",
+                            "commands",
+                            "links",
+                            "subprojects",
+                            "env_files",
+                        ] {
+                            if let Some(value) = meta.get(k).filter(|v| !v.is_null()) {
+                                p[k] = value.clone()
+                            }
+                        }
+                    }
+                    Ok(_) => p["issue"] = json!("Invalid project metadata"),
+                    Err(e) => p["issue"] = json!(e.to_string()),
+                }
+                p["manifest"] = json!(path.join(".devdeck.yml").is_file());
                 p["git"] = status(path);
                 projects.push(p);
             }

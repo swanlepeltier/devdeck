@@ -1,0 +1,263 @@
+{
+  "$comment": "SPDX-License-Identifier: AGPL-3.0-only",
+  "$defs": {
+    "Command": {
+      "additionalProperties": false,
+      "properties": {
+        "cwd": {
+          "anyOf": [
+            {
+              "const": "."
+            },
+            {
+              "pattern": "^(?:(?!\\.{1,2}(?:/|$))[^/:\\\\\\x00-\\x1f\\x7f-\\x9f]+/)*(?!\\.{1,2}$)[^/:\\\\\\x00-\\x1f\\x7f-\\x9f]+(?![\\s\\S])",
+              "type": "string"
+            }
+          ],
+          "description": "Relative to the project that declares this command."
+        },
+        "env_file": {
+          "description": "References an ID in the root env_files collection.",
+          "not": {
+            "pattern": "[\\x00-\\x1f\\x7f-\\x9f]"
+          },
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "exec": {
+          "pattern": "\\S",
+          "type": "string"
+        }
+      },
+      "required": [
+        "exec"
+      ],
+      "type": "object"
+    },
+    "EnvFile": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "not": {
+            "pattern": "[\\x00-\\x1f\\x7f-\\x9f]"
+          },
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "label": {
+          "not": {
+            "pattern": "[\\x00-\\x1f\\x7f-\\x9f]"
+          },
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "path": {
+          "allOf": [
+            {
+              "pattern": "^(?:(?!\\.{1,2}(?:/|$))[^/:\\\\\\x00-\\x1f\\x7f-\\x9f]+/)*(?!\\.{1,2}$)[^/:\\\\\\x00-\\x1f\\x7f-\\x9f]+(?![\\s\\S])",
+              "type": "string"
+            },
+            {
+              "pattern": "(?:^|/)\\.env(?:\\.[^/]+)?$"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "label"
+      ],
+      "type": "object"
+    },
+    "Link": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "not": {
+            "pattern": "[\\x00-\\x1f\\x7f-\\x9f]"
+          },
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "project": {
+          "not": {
+            "pattern": "[\\x00-\\x1f\\x7f-\\x9f]"
+          },
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "type": {
+          "not": {
+            "pattern": "[\\x00-\\x1f\\x7f-\\x9f]"
+          },
+          "pattern": "\\S",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project",
+        "type"
+      ],
+      "type": "object"
+    },
+    "Subproject": {
+      "additionalProperties": false,
+      "properties": {
+        "commands": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Command"
+          },
+          "default": {},
+          "propertyNames": {
+            "pattern": "\\S"
+          },
+          "type": "object"
+        },
+        "id": {
+          "not": {
+            "pattern": "[\\x00-\\x1f\\x7f-\\x9f]"
+          },
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "links": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Link"
+          },
+          "type": "array"
+        },
+        "name": {
+          "not": {
+            "pattern": "[\\x00-\\x1f\\x7f-\\x9f]"
+          },
+          "pattern": "\\S",
+          "type": "string"
+        },
+        "path": {
+          "pattern": "^(?:(?!\\.{1,2}(?:/|$))[^/:\\\\\\x00-\\x1f\\x7f-\\x9f]+/)*(?!\\.{1,2}$)[^/:\\\\\\x00-\\x1f\\x7f-\\x9f]+(?![\\s\\S])",
+          "type": "string"
+        },
+        "stack": {
+          "default": [],
+          "items": {
+            "allOf": [
+              {
+                "not": {
+                  "pattern": "[\\x00-\\x1f\\x7f-\\x9f]"
+                },
+                "pattern": "\\S",
+                "type": "string"
+              },
+              {
+                "not": {
+                  "pattern": "\\s+[vV]?[0-9]+(?:\\.[0-9]+)*(?:[-+][0-9A-Za-z.+-]+)?\\s*$"
+                }
+              }
+            ]
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "path"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "commands": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Command"
+      },
+      "default": {},
+      "propertyNames": {
+        "pattern": "\\S"
+      },
+      "type": "object"
+    },
+    "description": {
+      "default": "",
+      "type": "string"
+    },
+    "env_files": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/EnvFile"
+      },
+      "type": "array"
+    },
+    "id": {
+      "not": {
+        "pattern": "[\\x00-\\x1f\\x7f-\\x9f]"
+      },
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "links": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Link"
+      },
+      "type": "array"
+    },
+    "name": {
+      "not": {
+        "pattern": "[\\x00-\\x1f\\x7f-\\x9f]"
+      },
+      "pattern": "\\S",
+      "type": "string"
+    },
+    "stack": {
+      "default": [],
+      "items": {
+        "allOf": [
+          {
+            "not": {
+              "pattern": "[\\x00-\\x1f\\x7f-\\x9f]"
+            },
+            "pattern": "\\S",
+            "type": "string"
+          },
+          {
+            "not": {
+              "pattern": "\\s+[vV]?[0-9]+(?:\\.[0-9]+)*(?:[-+][0-9A-Za-z.+-]+)?\\s*$"
+            }
+          }
+        ]
+      },
+      "type": "array"
+    },
+    "subprojects": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Subproject"
+      },
+      "type": "array"
+    },
+    "tags": {
+      "default": [],
+      "items": {
+        "pattern": "\\S",
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "version": {
+      "const": 1,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "id",
+    "name"
+  ],
+  "title": "DevDeck manifest",
+  "type": "object"
+}
